@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { commands, type ColumnInfo, type Filter, type Sort, type TablePage } from "../../bindings";
+import { commands, type Filter, type Sort, type TablePage } from "../../bindings";
 import type { SelectedTable } from "../../stores/explorer";
-import { ResultGrid } from "../results/ResultGrid";
+import { ResultGrid, type GridColumn } from "../results/ResultGrid";
 
 const PAGE_SIZE = 50;
 
@@ -10,11 +10,33 @@ type Load =
   | { status: "ready"; page: TablePage }
   | { status: "error"; error: string };
 
+/** Each expansion's columns go right after the last column of its foreign key. */
+function gridColumns(page: TablePage): GridColumn[] {
+  const position = new Map(page.columns.map((c, i) => [c.name, i]));
+  let next = page.columns.length;
+  const joined = page.expansions.map((expansion) => {
+    const foreignKey = page.foreignKeys.find((fk) => fk.name === expansion.foreignKey)!;
+    const columns = expansion.columns.map((info, i) => ({
+      info,
+      index: next + i,
+      expandedFrom: foreignKey,
+      foreignKeys: [],
+    }));
+    next += columns.length;
+    return { after: Math.max(...foreignKey.columns.map((c) => position.get(c)!)), columns };
+  });
+  return page.columns.flatMap((info, i) => [
+    { info, index: i, foreignKeys: page.foreignKeys.filter((fk) => fk.columns.includes(info.name)) },
+    ...joined.filter((j) => j.after === i).flatMap((j) => j.columns),
+  ]);
+}
+
 export function TableView({ table }: { table: SelectedTable }) {
   const [offset, setOffset] = useState(0);
   const [sort, setSort] = useState<Sort | null>(null);
   const [filters, setFilters] = useState<Filter[]>([]);
-  const [columns, setColumns] = useState<ColumnInfo[]>([]);
+  const [expand, setExpand] = useState<string[]>([]);
+  const [columns, setColumns] = useState<GridColumn[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState<Load>({ status: "loading", page: null });
 
@@ -25,19 +47,20 @@ export function TableView({ table }: { table: SelectedTable }) {
       .fetchTablePage(table.connectionId, table.schema, table.name, {
         filters,
         sort,
+        expand,
         offset,
         limit: PAGE_SIZE,
       })
       .then((page) => {
         if (stale) return;
         setLoad({ status: "ready", page });
-        setColumns(page.columns);
+        setColumns(gridColumns(page));
       })
       .catch((e) => !stale && setLoad({ status: "error", error: String(e) }));
     return () => {
       stale = true;
     };
-  }, [table, filters, sort, offset, reloadKey]);
+  }, [table, filters, sort, expand, offset, reloadKey]);
 
   const changeSort = (next: Sort | null) => {
     setSort(next);
@@ -49,13 +72,18 @@ export function TableView({ table }: { table: SelectedTable }) {
     setOffset(0);
   };
 
+  const toggleExpand = (foreignKey: string) =>
+    setExpand((current) =>
+      current.includes(foreignKey) ? current.filter((k) => k !== foreignKey) : [...current, foreignKey],
+    );
+
   const page = load.status === "error" ? null : load.page;
   const rowCount = page?.rows.length ?? 0;
   const editable = load.status === "ready" && load.page.columns.some((c) => c.isPrimaryKey);
 
   const editCell = async (rowIndex: number, columnIndex: number, value: string | null) => {
     if (load.status !== "ready") return;
-    const { columns, rows } = load.page;
+    const { columns, foreignKeys, expansions, rows } = load.page;
     const key = columns.flatMap((c, i) =>
       c.isPrimaryKey ? [{ column: c.name, value: rows[rowIndex][i] ?? "" }] : [],
     );
@@ -64,11 +92,25 @@ export function TableView({ table }: { table: SelectedTable }) {
       column: columns[columnIndex].name,
       value,
     });
+    const changesExpansion = foreignKeys.some(
+      (fk) =>
+        expansions.some((e) => e.foreignKey === fk.name) &&
+        fk.columns.includes(columns[columnIndex].name),
+    );
+    if (changesExpansion) {
+      setReloadKey((k) => k + 1);
+      return;
+    }
     setLoad((prev) =>
       prev.status === "ready"
         ? {
             ...prev,
-            page: { ...prev.page, rows: prev.page.rows.map((r, i) => (i === rowIndex ? updated : r)) },
+            page: {
+              ...prev.page,
+              rows: prev.page.rows.map((r, i) =>
+                i === rowIndex ? [...updated, ...r.slice(updated.length)] : r,
+              ),
+            },
           }
         : prev,
     );
@@ -138,6 +180,8 @@ export function TableView({ table }: { table: SelectedTable }) {
             filters={filters}
             onFiltersChange={changeFilters}
             onCellEdit={editable ? editCell : undefined}
+            expanded={expand}
+            onToggleExpand={toggleExpand}
           />
         )}
       </div>

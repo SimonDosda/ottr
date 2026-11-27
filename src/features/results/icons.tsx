@@ -32,3 +32,20 @@ export function FunnelIcon({ active }: { active: boolean }) {
     </svg>
   );
 }
+
+export function LinkIcon({ active }: { active: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className={`size-3.5 ${active ? "text-sky-400" : "text-zinc-500"}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    >
+      <path d="M6.5 9.5 9.5 6.5" />
+      <path d="M7 4.5 8.5 3a2.5 2.5 0 0 1 3.5 3.5L10.5 8" />
+      <path d="M9 11.5 7.5 13A2.5 2.5 0 0 1 4 9.5L5.5 8" />
+    </svg>
+  );
+}

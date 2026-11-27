@@ -89,3 +89,50 @@ pub async fn table_columns(client: &Client, schema: &str, table: &str) -> AppRes
         })
         .collect())
 }
+
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ForeignKey {
+    pub name: String,
+    pub columns: Vec<String>,
+    pub referenced_schema: String,
+    pub referenced_table: String,
+    /// Paired with `columns` by position.
+    pub referenced_columns: Vec<String>,
+}
+
+pub async fn table_foreign_keys(client: &Client, schema: &str, table: &str) -> AppResult<Vec<ForeignKey>> {
+    let rows = client
+        .query(
+            "SELECT c.conname::text,
+                    ARRAY(SELECT a.attname::text
+                          FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, position)
+                          JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum
+                          ORDER BY k.position),
+                    n.nspname::text,
+                    r.relname::text,
+                    ARRAY(SELECT a.attname::text
+                          FROM unnest(c.confkey) WITH ORDINALITY AS k(attnum, position)
+                          JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.attnum
+                          ORDER BY k.position)
+             FROM pg_constraint c
+             JOIN pg_class r ON r.oid = c.confrelid
+             JOIN pg_namespace n ON n.oid = r.relnamespace
+             WHERE c.contype = 'f'
+               AND c.conrelid = format('%I.%I', $1::text, $2::text)::regclass
+             ORDER BY c.conname",
+            &[&schema, &table],
+        )
+        .await?;
+
+    Ok(rows
+        .iter()
+        .map(|row| ForeignKey {
+            name: row.get(0),
+            columns: row.get(1),
+            referenced_schema: row.get(2),
+            referenced_table: row.get(3),
+            referenced_columns: row.get(4),
+        })
+        .collect())
+}

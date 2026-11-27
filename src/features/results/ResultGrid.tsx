@@ -1,12 +1,21 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { ColumnInfo, Filter, Sort } from "../../bindings";
+import type { ColumnInfo, Filter, ForeignKey, Sort } from "../../bindings";
 import { CellEditor } from "./CellEditor";
 import { ColumnFilterPopover } from "./ColumnFilterPopover";
 import { displayValue } from "./columnTypes";
-import { FunnelIcon, KeyIcon, SortIcon } from "./icons";
+import { FunnelIcon, KeyIcon, LinkIcon, SortIcon } from "./icons";
+
+export type GridColumn = {
+  info: ColumnInfo;
+  /** Position of the column's value in each row. */
+  index: number;
+  /** Set on columns joined in from the row this foreign key references. */
+  expandedFrom?: ForeignKey;
+  foreignKeys: ForeignKey[];
+};
 
 type Props = {
-  columns: ColumnInfo[];
+  columns: GridColumn[];
   rows: (string | null)[][];
   firstRowNumber: number;
   sort?: Sort | null;
@@ -14,6 +23,8 @@ type Props = {
   filters?: Filter[];
   onFiltersChange?: (filters: Filter[]) => void;
   onCellEdit?: (rowIndex: number, columnIndex: number, value: string | null) => Promise<void>;
+  expanded?: string[];
+  onToggleExpand?: (foreignKey: string) => void;
 };
 
 type CellPosition = { row: number; column: number };
@@ -32,6 +43,8 @@ export function ResultGrid({
   filters = [],
   onFiltersChange,
   onCellEdit,
+  expanded = [],
+  onToggleExpand,
 }: Props) {
   const [openFilter, setOpenFilter] = useState<string | null>(null);
   const [editing, setEditing] = useState<CellPosition | null>(null);
@@ -49,25 +62,44 @@ export function ResultGrid({
       <thead className="sticky top-0 z-10 bg-zinc-900">
         <tr>
           <th className="border-r border-b border-zinc-800 px-2 py-1" />
-          {columns.map((column) => {
+          {columns.map(({ info: column, index, expandedFrom, foreignKeys }) => {
             const filter = filters.find((f) => f.column === column.name);
             const sortDirection =
               sort?.column === column.name ? (sort.descending ? "desc" : "asc") : null;
             return (
               <th
-                key={column.name}
-                className="relative border-r border-b border-zinc-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap"
+                key={index}
+                title={expandedFrom && `Joined through ${expandedFrom.name}`}
+                className={`relative border-r border-b border-zinc-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${expandedFrom ? "bg-sky-950/60" : ""}`}
               >
                 <div className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1 font-sans font-medium text-zinc-100">
-                      {column.isPrimaryKey && <KeyIcon />}
+                      {!expandedFrom && column.isPrimaryKey && <KeyIcon />}
+                      {expandedFrom && (
+                        <span className="font-normal text-sky-400/70">
+                          {expandedFrom.referencedTable}.
+                        </span>
+                      )}
                       {column.name}
                     </div>
                     <div className="text-[11px] text-zinc-500">{column.dataType}</div>
                   </div>
                   <div className="flex items-center">
-                    {onSortChange && (
+                    {onToggleExpand &&
+                      foreignKeys.map((fk) => {
+                        const isExpanded = expanded.includes(fk.name);
+                        return (
+                          <HeaderButton
+                            key={fk.name}
+                            title={`${isExpanded ? "Hide" : "Show"} ${fk.referencedSchema}.${fk.referencedTable} (${fk.name})`}
+                            onClick={() => onToggleExpand(fk.name)}
+                          >
+                            <LinkIcon active={isExpanded} />
+                          </HeaderButton>
+                        );
+                      })}
+                    {!expandedFrom && onSortChange && (
                       <HeaderButton
                         title="Sort"
                         onClick={() => onSortChange(nextSort(sort, column.name))}
@@ -75,7 +107,7 @@ export function ResultGrid({
                         <SortIcon direction={sortDirection} />
                       </HeaderButton>
                     )}
-                    {onFiltersChange && (
+                    {!expandedFrom && onFiltersChange && (
                       <HeaderButton
                         title={filter ? "Edit filter" : "Filter"}
                         onClick={() =>
@@ -106,12 +138,14 @@ export function ResultGrid({
             <td className="border-r border-b border-zinc-800/60 px-2 py-1 text-right text-zinc-600 select-none">
               {firstRowNumber + i}
             </td>
-            {row.map((value, j) =>
-              onCellEdit && editing?.row === i && editing.column === j ? (
+            {columns.map(({ info, index: j, expandedFrom }) => {
+              const value = row[j];
+              const editable = onCellEdit && !expandedFrom;
+              return editable && editing?.row === i && editing.column === j ? (
                 <td key={j} className="relative border-r border-b border-zinc-800/60 px-2 py-1">
                   <CellEditor
                     initial={value}
-                    column={columns[j]}
+                    column={info}
                     onSave={(next) => onCellEdit(i, j, next)}
                     onCancel={() => setEditing(null)}
                   />
@@ -119,18 +153,18 @@ export function ResultGrid({
               ) : (
                 <td
                   key={j}
-                  title={value === null ? undefined : displayValue(value, columns[j])}
-                  onDoubleClick={onCellEdit && (() => setEditing({ row: i, column: j }))}
-                  className="max-w-xs truncate border-r border-b border-zinc-800/60 px-2 py-1 whitespace-nowrap"
+                  title={value === null ? undefined : displayValue(value, info)}
+                  onDoubleClick={editable ? () => setEditing({ row: i, column: j }) : undefined}
+                  className={`max-w-xs truncate border-r border-b border-zinc-800/60 px-2 py-1 whitespace-nowrap ${expandedFrom ? "bg-sky-950/20" : ""}`}
                 >
                   {value === null ? (
                     <span className="text-zinc-600 italic">NULL</span>
                   ) : (
-                    displayValue(value, columns[j])
+                    displayValue(value, info)
                   )}
                 </td>
-              ),
-            )}
+              );
+            })}
           </tr>
         ))}
       </tbody>

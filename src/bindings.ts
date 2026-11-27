@@ -63,6 +63,21 @@ export type ConnectionProfile = {
 	sslMode: SslMode,
 };
 
+/**  Columns of the row a foreign key references, joined into the page. */
+export type Expansion = Expansion_Serialize | Expansion_Deserialize;
+
+/**  Columns of the row a foreign key references, joined into the page. */
+export type Expansion_Deserialize = {
+	foreignKey: string,
+	columns: ColumnInfo_Deserialize[],
+};
+
+/**  Columns of the row a foreign key references, joined into the page. */
+export type Expansion_Serialize = {
+	foreignKey: string,
+	columns: ColumnInfo_Serialize[],
+};
+
 export type Filter = {
 	column: string,
 	operator: FilterOperator,
@@ -70,6 +85,15 @@ export type Filter = {
 };
 
 export type FilterOperator = "equals" | "notEquals" | "lessThan" | "lessOrEqual" | "greaterThan" | "greaterOrEqual" | "contains" | "isNull" | "isNotNull";
+
+export type ForeignKey = {
+	name: string,
+	columns: string[],
+	referencedSchema: string,
+	referencedTable: string,
+	/**  Paired with `columns` by position. */
+	referencedColumns: string[],
+};
 
 export type KeyValue = {
 	column: string,
@@ -81,6 +105,8 @@ export type PageRequest = PageRequest_Serialize | PageRequest_Deserialize;
 export type PageRequest_Deserialize = {
 	filters: Filter[],
 	sort?: Sort | null,
+	/**  Names of the foreign keys to expand. */
+	expand: string[],
 	offset: number,
 	limit: number,
 };
@@ -88,6 +114,8 @@ export type PageRequest_Deserialize = {
 export type PageRequest_Serialize = {
 	filters: Filter[],
 	sort: Sort | null,
+	/**  Names of the foreign keys to expand. */
+	expand: string[],
 	offset: number,
 	limit: number,
 };
@@ -111,12 +139,18 @@ export type TablePage = TablePage_Serialize | TablePage_Deserialize;
 
 export type TablePage_Deserialize = {
 	columns: ColumnInfo_Deserialize[],
+	foreignKeys: ForeignKey[],
+	expansions: Expansion_Deserialize[],
+	/**  The table's own values, followed by each expansion's values in order. */
 	rows: ((string | null)[])[],
 	hasMore: boolean,
 };
 
 export type TablePage_Serialize = {
 	columns: ColumnInfo_Serialize[],
+	foreignKeys: ForeignKey[],
+	expansions: Expansion_Serialize[],
+	/**  The table's own values, followed by each expansion's values in order. */
 	rows: ((string | null)[])[],
 	hasMore: boolean,
 };

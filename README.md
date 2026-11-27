@@ -12,6 +12,7 @@ Connect, browse schemas, explore table data and edit values.
 - **Table view** with 50 rows per page, values shown exactly as `psql` prints them, `NULL`s marked, and primary keys flagged.
 - **Sorting** on any column, server-side, with the primary key as tie-breaker so paging stays stable.
 - **Per-column filters**: contains, `=`, `≠`, `<`, `≤`, `>`, `≥`, is null and is not null, combined with AND and applied server-side.
+- **Foreign key expansion**: the link button on a foreign key column joins the referenced row's columns in, right after the key. Composite keys are supported, and joined columns are read-only.
 - **Value editing**: double-click a cell to edit it, or set it to `NULL`. Only tables with a primary key are editable; the row is matched on its full primary key and the cell shows the value as Postgres stored it.
 
 ## Getting started
