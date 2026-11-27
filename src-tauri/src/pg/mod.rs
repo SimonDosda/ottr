@@ -1,0 +1,33 @@
+use std::time::Duration;
+
+use native_tls::TlsConnector;
+use postgres_native_tls::MakeTlsConnector;
+use tokio_postgres::config::SslMode as PgSslMode;
+use tokio_postgres::{Client, Config};
+
+use crate::error::AppResult;
+use crate::storage::profiles::{ConnectionProfile, SslMode};
+
+pub async fn connect(profile: &ConnectionProfile, password: Option<&str>) -> AppResult<Client> {
+    let mut config = Config::new();
+    config
+        .host(&profile.host)
+        .port(profile.port)
+        .dbname(&profile.database)
+        .user(&profile.user)
+        .application_name("tusk")
+        .connect_timeout(Duration::from_secs(10))
+        .ssl_mode(match profile.ssl_mode {
+            SslMode::Disable => PgSslMode::Disable,
+            SslMode::Prefer => PgSslMode::Prefer,
+            SslMode::Require => PgSslMode::Require,
+        });
+    if let Some(password) = password {
+        config.password(password);
+    }
+
+    let tls = MakeTlsConnector::new(TlsConnector::new()?);
+    let (client, connection) = config.connect(tls).await?;
+    tauri::async_runtime::spawn(connection);
+    Ok(client)
+}

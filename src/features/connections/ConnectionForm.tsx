@@ -1,0 +1,197 @@
+import { useState, type ReactNode } from "react";
+import { commands, type ConnectionProfile, type SslMode } from "../../bindings";
+import { useConnections } from "../../stores/connections";
+
+type Props = {
+  initial: ConnectionProfile;
+  isNew: boolean;
+  onClose: () => void;
+};
+
+type Status = { kind: "ok" | "error" | "pending"; text: string } | null;
+
+const inputClass =
+  "w-full rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-zinc-100 outline-none focus:border-sky-500";
+
+export function ConnectionForm({ initial, isNew, onClose }: Props) {
+  const { save, remove } = useConnections();
+  const [profile, setProfile] = useState(initial);
+  const [password, setPassword] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  const update = <K extends keyof ConnectionProfile>(key: K, value: ConnectionProfile[K]) =>
+    setProfile((p) => ({ ...p, [key]: value }));
+
+  const isValid =
+    profile.name.trim() !== "" &&
+    profile.host.trim() !== "" &&
+    profile.user.trim() !== "" &&
+    profile.database.trim() !== "" &&
+    profile.port > 0;
+
+  async function run(pendingText: string, action: () => Promise<string | void>) {
+    setStatus({ kind: "pending", text: pendingText });
+    try {
+      const message = await action();
+      setStatus(message ? { kind: "ok", text: message } : null);
+    } catch (e) {
+      setStatus({ kind: "error", text: String(e) });
+    }
+  }
+
+  const test = () => run("Connecting…", () => commands.testConnection(profile, password));
+
+  const submit = () =>
+    run("Saving…", async () => {
+      await save(profile, password);
+      onClose();
+    });
+
+  const handleDelete = () =>
+    run("Deleting…", async () => {
+      await remove(profile.id);
+      onClose();
+    });
+
+  return (
+    <form
+      className="mx-auto flex w-full max-w-lg flex-col gap-4 p-8"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <h1 className="text-lg font-semibold text-zinc-100">
+        {isNew ? "New connection" : profile.name || "Connection"}
+      </h1>
+
+      <Field label="Name">
+        <input
+          className={inputClass}
+          value={profile.name}
+          onChange={(e) => update("name", e.target.value)}
+          autoFocus
+        />
+      </Field>
+
+      <div className="grid grid-cols-[1fr_6rem] gap-3">
+        <Field label="Host">
+          <input
+            className={inputClass}
+            value={profile.host}
+            onChange={(e) => update("host", e.target.value)}
+          />
+        </Field>
+        <Field label="Port">
+          <input
+            className={inputClass}
+            type="number"
+            min={1}
+            max={65535}
+            value={profile.port}
+            onChange={(e) => update("port", Number(e.target.value))}
+          />
+        </Field>
+      </div>
+
+      <Field label="Database">
+        <input
+          className={inputClass}
+          value={profile.database}
+          onChange={(e) => update("database", e.target.value)}
+        />
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="User">
+          <input
+            className={inputClass}
+            value={profile.user}
+            onChange={(e) => update("user", e.target.value)}
+          />
+        </Field>
+        <Field label="Password">
+          <input
+            className={inputClass}
+            type="password"
+            value={password ?? ""}
+            placeholder={isNew ? "" : "Unchanged"}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </Field>
+      </div>
+
+      <Field label="SSL">
+        <select
+          className={inputClass}
+          value={profile.sslMode}
+          onChange={(e) => update("sslMode", e.target.value as SslMode)}
+        >
+          <option value="disable">Disable</option>
+          <option value="prefer">Prefer</option>
+          <option value="require">Require</option>
+        </select>
+      </Field>
+
+      {status && (
+        <p
+          className={`rounded px-3 py-2 text-xs break-words ${
+            status.kind === "error"
+              ? "bg-red-950 text-red-300"
+              : status.kind === "ok"
+                ? "bg-emerald-950 text-emerald-300"
+                : "bg-zinc-900 text-zinc-400"
+          }`}
+        >
+          {status.text}
+        </p>
+      )}
+
+      <div className="flex items-center gap-2">
+        {!isNew && (
+          <button
+            type="button"
+            onClick={() => (confirmingDelete ? handleDelete() : setConfirmingDelete(true))}
+            onBlur={() => setConfirmingDelete(false)}
+            className="rounded px-3 py-1.5 text-red-400 hover:bg-red-950"
+          >
+            {confirmingDelete ? "Click again to delete" : "Delete"}
+          </button>
+        )}
+        <div className="flex-1" />
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded px-3 py-1.5 text-zinc-400 hover:bg-zinc-800"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={test}
+          disabled={!isValid || status?.kind === "pending"}
+          className="rounded border border-zinc-700 px-3 py-1.5 hover:bg-zinc-800 disabled:opacity-40"
+        >
+          Test
+        </button>
+        <button
+          type="submit"
+          disabled={!isValid || status?.kind === "pending"}
+          className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+        >
+          Save
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-xs text-zinc-400">{label}</span>
+      {children}
+    </label>
+  );
+}
