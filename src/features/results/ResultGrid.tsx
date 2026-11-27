@@ -12,7 +12,16 @@ export type GridColumn = {
   /** Set on columns joined in from the row this foreign key references. */
   expandedFrom?: ForeignKey;
   foreignKeys: ForeignKey[];
+  /** Primary key of the row the value belongs to, as positions in each row. Missing when it can't be edited. */
+  rowKey?: { column: string; index: number }[];
 };
+
+export function isColumn(target: { column: string; foreignKey?: string | null }, column: GridColumn) {
+  return (
+    target.column === column.info.name &&
+    (target.foreignKey ?? null) === (column.expandedFrom?.name ?? null)
+  );
+}
 
 type Props = {
   columns: GridColumn[];
@@ -22,16 +31,17 @@ type Props = {
   onSortChange?: (sort: Sort | null) => void;
   filters?: Filter[];
   onFiltersChange?: (filters: Filter[]) => void;
-  onCellEdit?: (rowIndex: number, columnIndex: number, value: string | null) => Promise<void>;
+  onCellEdit?: (rowIndex: number, column: GridColumn, value: string | null) => Promise<void>;
   expanded?: string[];
   onToggleExpand?: (foreignKey: string) => void;
 };
 
 type CellPosition = { row: number; column: number };
 
-function nextSort(current: Sort | null | undefined, column: string): Sort | null {
-  if (current?.column !== column) return { column, descending: false };
-  return current.descending ? null : { column, descending: true };
+function nextSort(current: Sort | null | undefined, column: GridColumn): Sort | null {
+  const target = { column: column.info.name, foreignKey: column.expandedFrom?.name ?? null };
+  if (!current || !isColumn(current, column)) return { ...target, descending: false };
+  return current.descending ? null : { ...target, descending: true };
 }
 
 export function ResultGrid({
@@ -46,14 +56,17 @@ export function ResultGrid({
   expanded = [],
   onToggleExpand,
 }: Props) {
-  const [openFilter, setOpenFilter] = useState<string | null>(null);
+  const [openFilter, setOpenFilter] = useState<number | null>(null);
   const [editing, setEditing] = useState<CellPosition | null>(null);
 
   const canEdit = !!onCellEdit;
   useEffect(() => setEditing(null), [rows, canEdit]);
 
-  const setColumnFilter = (column: string, filter: Filter | null) => {
-    onFiltersChange?.([...filters.filter((f) => f.column !== column), ...(filter ? [filter] : [])]);
+  const setColumnFilter = (column: GridColumn, filter: Filter | null) => {
+    onFiltersChange?.([
+      ...filters.filter((f) => !isColumn(f, column)),
+      ...(filter ? [{ ...filter, foreignKey: column.expandedFrom?.name ?? null }] : []),
+    ]);
     setOpenFilter(null);
   };
 
@@ -62,10 +75,11 @@ export function ResultGrid({
       <thead className="sticky top-0 z-10 bg-zinc-900">
         <tr>
           <th className="border-r border-b border-zinc-800 px-2 py-1" />
-          {columns.map(({ info: column, index, expandedFrom, foreignKeys }) => {
-            const filter = filters.find((f) => f.column === column.name);
+          {columns.map((gridColumn) => {
+            const { info: column, index, expandedFrom, foreignKeys } = gridColumn;
+            const filter = filters.find((f) => isColumn(f, gridColumn));
             const sortDirection =
-              sort?.column === column.name ? (sort.descending ? "desc" : "asc") : null;
+              sort && isColumn(sort, gridColumn) ? (sort.descending ? "desc" : "asc") : null;
             return (
               <th
                 key={index}
@@ -99,31 +113,29 @@ export function ResultGrid({
                           </HeaderButton>
                         );
                       })}
-                    {!expandedFrom && onSortChange && (
+                    {onSortChange && (
                       <HeaderButton
                         title="Sort"
-                        onClick={() => onSortChange(nextSort(sort, column.name))}
+                        onClick={() => onSortChange(nextSort(sort, gridColumn))}
                       >
                         <SortIcon direction={sortDirection} />
                       </HeaderButton>
                     )}
-                    {!expandedFrom && onFiltersChange && (
+                    {onFiltersChange && (
                       <HeaderButton
                         title={filter ? "Edit filter" : "Filter"}
-                        onClick={() =>
-                          setOpenFilter((open) => (open === column.name ? null : column.name))
-                        }
+                        onClick={() => setOpenFilter((open) => (open === index ? null : index))}
                       >
                         <FunnelIcon active={!!filter} />
                       </HeaderButton>
                     )}
                   </div>
                 </div>
-                {openFilter === column.name && (
+                {openFilter === index && (
                   <ColumnFilterPopover
                     column={column}
                     initial={filter}
-                    onApply={(f) => setColumnFilter(column.name, f)}
+                    onApply={(f) => setColumnFilter(gridColumn, f)}
                     onClose={() => setOpenFilter(null)}
                   />
                 )}
@@ -138,15 +150,16 @@ export function ResultGrid({
             <td className="border-r border-b border-zinc-800/60 px-2 py-1 text-right text-zinc-600 select-none">
               {firstRowNumber + i}
             </td>
-            {columns.map(({ info, index: j, expandedFrom }) => {
+            {columns.map((column) => {
+              const { info, index: j, expandedFrom, rowKey } = column;
               const value = row[j];
-              const editable = onCellEdit && !expandedFrom;
+              const editable = onCellEdit && rowKey?.every((k) => row[k.index] !== null);
               return editable && editing?.row === i && editing.column === j ? (
                 <td key={j} className="relative border-r border-b border-zinc-800/60 px-2 py-1">
                   <CellEditor
                     initial={value}
                     column={info}
-                    onSave={(next) => onCellEdit(i, j, next)}
+                    onSave={(next) => onCellEdit(i, column, next)}
                     onCancel={() => setEditing(null)}
                   />
                 </td>

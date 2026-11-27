@@ -39,6 +39,8 @@ pub struct PageRequest {
 #[serde(rename_all = "camelCase")]
 pub struct Sort {
     pub column: String,
+    /// Set when the column comes from this expanded foreign key.
+    pub foreign_key: Option<String>,
     pub descending: bool,
 }
 
@@ -46,6 +48,8 @@ pub struct Sort {
 #[serde(rename_all = "camelCase")]
 pub struct Filter {
     pub column: String,
+    /// Set when the column comes from this expanded foreign key.
+    pub foreign_key: Option<String>,
     pub operator: FilterOperator,
     pub value: String,
 }
@@ -77,43 +81,6 @@ pub async fn fetch_page(
 ) -> AppResult<TablePage> {
     let columns = table_columns(client, schema, table).await?;
     let foreign_keys = table_foreign_keys(client, schema, table).await?;
-    let ensure_column = |name: &str| {
-        if columns.iter().any(|c| c.name == name) {
-            Ok(())
-        } else {
-            Err(AppError::UnknownColumn(name.to_owned()))
-        }
-    };
-
-    let mut conditions = Vec::new();
-    for filter in &request.filters {
-        ensure_column(&filter.column)?;
-        conditions.push(filter_condition(&base_column(&filter.column), filter));
-    }
-    let where_clause = if conditions.is_empty() {
-        String::new()
-    } else {
-        format!(" WHERE {}", conditions.join(" AND "))
-    };
-
-    let sort = request.sort.as_ref();
-    let mut order_by = Vec::new();
-    if let Some(sort) = sort {
-        ensure_column(&sort.column)?;
-        let direction = if sort.descending { "DESC" } else { "ASC" };
-        order_by.push(format!("{} {direction}", base_column(&sort.column)));
-    }
-    order_by.extend(
-        columns
-            .iter()
-            .filter(|c| c.is_primary_key && sort.is_none_or(|s| s.column != c.name))
-            .map(|c| base_column(&c.name)),
-    );
-    let order_clause = if order_by.is_empty() {
-        String::new()
-    } else {
-        format!(" ORDER BY {}", order_by.join(", "))
-    };
 
     let mut selects = vec![format!("{BASE}.*")];
     let mut joins = String::new();
@@ -123,7 +90,7 @@ pub async fn fetch_page(
             .iter()
             .find(|fk| &fk.name == name)
             .ok_or_else(|| AppError::UnknownForeignKey(name.clone()))?;
-        let alias = format!("e{i}");
+        let alias = expansion_alias(i);
         selects.push(format!("{alias}.*"));
         joins.push_str(&expansion_join(&alias, foreign_key));
         expansions.push(Expansion {
@@ -136,6 +103,59 @@ pub async fn fetch_page(
             .await?,
         });
     }
+
+    let column_ref = |name: &str, foreign_key: Option<&String>| {
+        let (alias, source) = match foreign_key {
+            None => (BASE.to_owned(), &columns),
+            Some(fk) => {
+                let i = expansions
+                    .iter()
+                    .position(|e| &e.foreign_key == fk)
+                    .ok_or_else(|| AppError::UnknownForeignKey(fk.clone()))?;
+                (expansion_alias(i), &expansions[i].columns)
+            }
+        };
+        if source.iter().any(|c| c.name == name) {
+            Ok(format!("{alias}.{}", quote_ident(name)))
+        } else {
+            Err(AppError::UnknownColumn(name.to_owned()))
+        }
+    };
+
+    let mut conditions = Vec::new();
+    for filter in &request.filters {
+        conditions.push(filter_condition(
+            &column_ref(&filter.column, filter.foreign_key.as_ref())?,
+            filter,
+        ));
+    }
+    let where_clause = if conditions.is_empty() {
+        String::new()
+    } else {
+        format!(" WHERE {}", conditions.join(" AND "))
+    };
+
+    let sort_column = match &request.sort {
+        Some(sort) => Some(column_ref(&sort.column, sort.foreign_key.as_ref())?),
+        None => None,
+    };
+    let mut order_by = Vec::new();
+    if let (Some(sort), Some(column)) = (&request.sort, &sort_column) {
+        let direction = if sort.descending { "DESC" } else { "ASC" };
+        order_by.push(format!("{column} {direction}"));
+    }
+    order_by.extend(
+        columns
+            .iter()
+            .filter(|c| c.is_primary_key)
+            .map(|c| base_column(&c.name))
+            .filter(|key| sort_column.as_ref() != Some(key)),
+    );
+    let order_clause = if order_by.is_empty() {
+        String::new()
+    } else {
+        format!(" ORDER BY {}", order_by.join(", "))
+    };
 
     let sql = format!(
         "SELECT {} FROM {}.{} AS {BASE}{}{}{} LIMIT {} OFFSET {}",
@@ -155,6 +175,10 @@ pub async fn fetch_page(
     rows.truncate(request.limit as usize);
 
     Ok(TablePage { columns, foreign_keys, expansions, rows, has_more })
+}
+
+fn expansion_alias(index: usize) -> String {
+    format!("e{index}")
 }
 
 fn base_column(name: &str) -> String {
@@ -210,7 +234,7 @@ mod tests {
     use super::*;
 
     fn filter(column: &str, operator: FilterOperator, value: &str) -> Filter {
-        Filter { column: column.into(), operator, value: value.into() }
+        Filter { column: column.into(), foreign_key: None, operator, value: value.into() }
     }
 
     #[test]

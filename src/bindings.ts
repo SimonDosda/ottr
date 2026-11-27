@@ -78,13 +78,25 @@ export type Expansion_Serialize = {
 	columns: ColumnInfo_Serialize[],
 };
 
-export type Filter = {
+export type Filter = Filter_Serialize | Filter_Deserialize;
+
+export type FilterOperator = "equals" | "notEquals" | "lessThan" | "lessOrEqual" | "greaterThan" | "greaterOrEqual" | "contains" | "isNull" | "isNotNull";
+
+export type Filter_Deserialize = {
 	column: string,
+	/**  Set when the column comes from this expanded foreign key. */
+	foreignKey?: string | null,
 	operator: FilterOperator,
 	value: string,
 };
 
-export type FilterOperator = "equals" | "notEquals" | "lessThan" | "lessOrEqual" | "greaterThan" | "greaterOrEqual" | "contains" | "isNull" | "isNotNull";
+export type Filter_Serialize = {
+	column: string,
+	/**  Set when the column comes from this expanded foreign key. */
+	foreignKey: string | null,
+	operator: FilterOperator,
+	value: string,
+};
 
 export type ForeignKey = {
 	name: string,
@@ -103,8 +115,8 @@ export type KeyValue = {
 export type PageRequest = PageRequest_Serialize | PageRequest_Deserialize;
 
 export type PageRequest_Deserialize = {
-	filters: Filter[],
-	sort?: Sort | null,
+	filters: Filter_Deserialize[],
+	sort?: Sort_Deserialize | null,
 	/**  Names of the foreign keys to expand. */
 	expand: string[],
 	offset: number,
@@ -112,16 +124,27 @@ export type PageRequest_Deserialize = {
 };
 
 export type PageRequest_Serialize = {
-	filters: Filter[],
-	sort: Sort | null,
+	filters: Filter_Serialize[],
+	sort: Sort_Serialize | null,
 	/**  Names of the foreign keys to expand. */
 	expand: string[],
 	offset: number,
 	limit: number,
 };
 
-export type Sort = {
+export type Sort = Sort_Serialize | Sort_Deserialize;
+
+export type Sort_Deserialize = {
 	column: string,
+	/**  Set when the column comes from this expanded foreign key. */
+	foreignKey?: string | null,
+	descending: boolean,
+};
+
+export type Sort_Serialize = {
+	column: string,
+	/**  Set when the column comes from this expanded foreign key. */
+	foreignKey: string | null,
 	descending: boolean,
 };
 
