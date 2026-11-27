@@ -6,6 +6,8 @@ pub enum AppError {
     ConnectionNotFound(String),
     #[error("Not connected")]
     NotConnected,
+    #[error("Unknown column {0}")]
+    UnknownColumn(String),
     #[error("Keychain error: {0}")]
     Keychain(#[from] keyring::Error),
     #[error("{0}")]

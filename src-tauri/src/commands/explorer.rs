@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::error::AppResult;
-use crate::pg::browse::{self, TablePage};
+use crate::pg::browse::{self, Sort, TablePage};
 use crate::pg::introspect::{self, TableInfo};
 use crate::state::Sessions;
 
@@ -24,9 +24,11 @@ pub async fn fetch_table_page(
     connection_id: String,
     schema: String,
     table: String,
+    sort: Option<Sort>,
     offset: u32,
     limit: u32,
 ) -> AppResult<TablePage> {
     let client = sessions.client(&connection_id)?;
-    browse::fetch_page(&client, &schema, &table, offset, limit.clamp(1, MAX_PAGE_SIZE)).await
+    let limit = limit.clamp(1, MAX_PAGE_SIZE);
+    browse::fetch_page(&client, &schema, &table, sort.as_ref(), offset, limit).await
 }

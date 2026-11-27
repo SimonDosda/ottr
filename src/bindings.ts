@@ -14,7 +14,7 @@ export const commands = {
 	connect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("connect", { id }, options),
 	disconnect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("disconnect", { id }, options),
 	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
-	fetchTablePage: (connectionId: string, schema: string, table: string, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<TablePage>("fetch_table_page", { connectionId, schema, table, offset, limit }, options),
+	fetchTablePage: (connectionId: string, schema: string, table: string, sort: Sort | null, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<TablePage>("fetch_table_page", { connectionId, schema, table, sort, offset, limit }, options),
 };
 
 /* Types */
@@ -32,6 +32,11 @@ export type ConnectionProfile = {
 	database: string,
 	user: string,
 	sslMode: SslMode,
+};
+
+export type Sort = {
+	column: string,
+	descending: boolean,
 };
 
 export type SslMode = "disable" | "prefer" | "require";

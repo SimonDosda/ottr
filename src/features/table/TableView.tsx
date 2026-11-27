@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { commands, type TablePage } from "../../bindings";
+import { commands, type Sort, type TablePage } from "../../bindings";
 import type { SelectedTable } from "../../stores/explorer";
 import { ResultGrid } from "../results/ResultGrid";
 
-const PAGE_SIZE = 200;
+const PAGE_SIZE = 50;
 
 type Load =
   | { status: "loading"; page: TablePage | null }
@@ -12,6 +12,7 @@ type Load =
 
 export function TableView({ table }: { table: SelectedTable }) {
   const [offset, setOffset] = useState(0);
+  const [sort, setSort] = useState<Sort | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState<Load>({ status: "loading", page: null });
 
@@ -19,13 +20,18 @@ export function TableView({ table }: { table: SelectedTable }) {
     let stale = false;
     setLoad((prev) => ({ status: "loading", page: prev.status === "error" ? null : prev.page }));
     commands
-      .fetchTablePage(table.connectionId, table.schema, table.name, offset, PAGE_SIZE)
+      .fetchTablePage(table.connectionId, table.schema, table.name, sort, offset, PAGE_SIZE)
       .then((page) => !stale && setLoad({ status: "ready", page }))
       .catch((e) => !stale && setLoad({ status: "error", error: String(e) }));
     return () => {
       stale = true;
     };
-  }, [table, offset, reloadKey]);
+  }, [table, sort, offset, reloadKey]);
+
+  const changeSort = (next: Sort | null) => {
+    setSort(next);
+    setOffset(0);
+  };
 
   const page = load.status === "error" ? null : load.page;
   const rowCount = page?.rows.length ?? 0;
@@ -37,6 +43,15 @@ export function TableView({ table }: { table: SelectedTable }) {
           <span className="text-zinc-500">{table.schema}.</span>
           {table.name}
         </h1>
+        {sort && (
+          <button
+            onClick={() => changeSort(null)}
+            title="Clear sort"
+            className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300 hover:bg-zinc-700"
+          >
+            Sorted by {sort.column} {sort.descending ? "↓" : "↑"} ×
+          </button>
+        )}
         <div className="flex-1" />
         {load.status === "loading" && <span className="text-xs text-zinc-500">Loading…</span>}
         {page && (
@@ -65,7 +80,15 @@ export function TableView({ table }: { table: SelectedTable }) {
         {load.status === "error" ? (
           <p className="m-4 rounded bg-red-950 px-3 py-2 text-xs text-red-300">{load.error}</p>
         ) : (
-          page && <ResultGrid columns={page.columns} rows={page.rows} firstRowNumber={offset + 1} />
+          page && (
+            <ResultGrid
+              columns={page.columns}
+              rows={page.rows}
+              firstRowNumber={offset + 1}
+              sort={sort}
+              onSortChange={changeSort}
+            />
+          )
         )}
       </div>
     </div>

@@ -1,7 +1,7 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio_postgres::{Client, SimpleQueryMessage};
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::pg::introspect::{table_columns, ColumnInfo};
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -12,21 +12,39 @@ pub struct TablePage {
     pub has_more: bool,
 }
 
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Sort {
+    pub column: String,
+    pub descending: bool,
+}
+
 /// Values come back in Postgres' text format (as psql shows them), so every type is displayable.
+/// Primary key columns are appended to the sort so paging stays stable when sort values tie.
 pub async fn fetch_page(
     client: &Client,
     schema: &str,
     table: &str,
+    sort: Option<&Sort>,
     offset: u32,
     limit: u32,
 ) -> AppResult<TablePage> {
     let columns = table_columns(client, schema, table).await?;
 
-    let order_by: Vec<String> = columns
-        .iter()
-        .filter(|c| c.is_primary_key)
-        .map(|c| quote_ident(&c.name))
-        .collect();
+    let mut order_by = Vec::new();
+    if let Some(sort) = sort {
+        if !columns.iter().any(|c| c.name == sort.column) {
+            return Err(AppError::UnknownColumn(sort.column.clone()));
+        }
+        let direction = if sort.descending { "DESC" } else { "ASC" };
+        order_by.push(format!("{} {direction}", quote_ident(&sort.column)));
+    }
+    order_by.extend(
+        columns
+            .iter()
+            .filter(|c| c.is_primary_key && sort.is_none_or(|s| s.column != c.name))
+            .map(|c| quote_ident(&c.name)),
+    );
     let order_clause = if order_by.is_empty() {
         String::new()
     } else {
