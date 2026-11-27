@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import type { Filter, FilterOperator } from "../../bindings";
+import type { ColumnInfo, Filter, FilterOperator } from "../../bindings";
+import { choicesFor } from "./columnTypes";
 
 type Props = {
-  column: string;
+  column: ColumnInfo;
   initial: Filter | undefined;
   onApply: (filter: Filter | null) => void;
   onClose: () => void;
@@ -20,12 +21,22 @@ const operators: { value: FilterOperator; label: string }[] = [
   { value: "isNotNull", label: "is not null" },
 ];
 
+const choiceOperators = new Set<FilterOperator>(["equals", "notEquals", "isNull", "isNotNull"]);
+
 const controlClass =
   "w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 outline-none focus:border-sky-500";
 
 export function ColumnFilterPopover({ column, initial, onApply, onClose }: Props) {
-  const [operator, setOperator] = useState<FilterOperator>(initial?.operator ?? "contains");
-  const [value, setValue] = useState(initial?.value ?? "");
+  const choices = choicesFor(column);
+  const availableOperators = choices
+    ? operators.filter((op) => choiceOperators.has(op.value))
+    : operators;
+  const [operator, setOperator] = useState<FilterOperator>(
+    initial && availableOperators.some((op) => op.value === initial.operator)
+      ? initial.operator
+      : availableOperators[0].value,
+  );
+  const [value, setValue] = useState(initial?.value || (choices?.[0]?.value ?? ""));
   const ref = useRef<HTMLFormElement>(null);
   const needsValue = operator !== "isNull" && operator !== "isNotNull";
 
@@ -44,7 +55,11 @@ export function ColumnFilterPopover({ column, initial, onApply, onClose }: Props
       onKeyDown={(e) => e.key === "Escape" && onClose()}
       onSubmit={(e) => {
         e.preventDefault();
-        onApply(needsValue && value === "" ? null : { column, operator, value: needsValue ? value : "" });
+        onApply(
+          needsValue && value === ""
+            ? null
+            : { column: column.name, operator, value: needsValue ? value : "" },
+        );
       }}
     >
       <select
@@ -52,13 +67,26 @@ export function ColumnFilterPopover({ column, initial, onApply, onClose }: Props
         value={operator}
         onChange={(e) => setOperator(e.target.value as FilterOperator)}
       >
-        {operators.map((op) => (
+        {availableOperators.map((op) => (
           <option key={op.value} value={op.value}>
             {op.label}
           </option>
         ))}
       </select>
-      {needsValue && (
+      {needsValue && choices ? (
+        <select
+          className={`${controlClass} font-mono`}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          autoFocus
+        >
+          {choices.map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+      ) : needsValue ? (
         <input
           className={`${controlClass} font-mono`}
           value={value}
@@ -66,7 +94,7 @@ export function ColumnFilterPopover({ column, initial, onApply, onClose }: Props
           onChange={(e) => setValue(e.target.value)}
           autoFocus
         />
-      )}
+      ) : null}
       <div className="flex justify-end gap-1.5">
         {initial && (
           <button

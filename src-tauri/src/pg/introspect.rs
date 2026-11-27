@@ -26,6 +26,8 @@ pub struct ColumnInfo {
     pub name: String,
     pub data_type: String,
     pub is_primary_key: bool,
+    /// Labels of an enum column, in their declared order.
+    pub enum_values: Option<Vec<String>>,
 }
 
 pub async fn list_tables(client: &Client) -> AppResult<Vec<TableInfo>> {
@@ -63,7 +65,10 @@ pub async fn table_columns(client: &Client, schema: &str, table: &str) -> AppRes
         .query(
             "SELECT a.attname::text,
                     format_type(a.atttypid, a.atttypmod),
-                    COALESCE(a.attnum = ANY(i.indkey::int2[]), false)
+                    COALESCE(a.attnum = ANY(i.indkey::int2[]), false),
+                    (SELECT array_agg(e.enumlabel::text ORDER BY e.enumsortorder)
+                     FROM pg_enum e
+                     WHERE e.enumtypid = a.atttypid)
              FROM pg_attribute a
              LEFT JOIN pg_index i ON i.indrelid = a.attrelid AND i.indisprimary
              WHERE a.attrelid = format('%I.%I', $1::text, $2::text)::regclass
@@ -80,6 +85,7 @@ pub async fn table_columns(client: &Client, schema: &str, table: &str) -> AppRes
             name: row.get(0),
             data_type: row.get(1),
             is_primary_key: row.get(2),
+            enum_values: row.get(3),
         })
         .collect())
 }

@@ -51,6 +51,28 @@ export function TableView({ table }: { table: SelectedTable }) {
 
   const page = load.status === "error" ? null : load.page;
   const rowCount = page?.rows.length ?? 0;
+  const editable = load.status === "ready" && load.page.columns.some((c) => c.isPrimaryKey);
+
+  const editCell = async (rowIndex: number, columnIndex: number, value: string | null) => {
+    if (load.status !== "ready") return;
+    const { columns, rows } = load.page;
+    const key = columns.flatMap((c, i) =>
+      c.isPrimaryKey ? [{ column: c.name, value: rows[rowIndex][i] ?? "" }] : [],
+    );
+    const updated = await commands.updateCell(table.connectionId, table.schema, table.name, {
+      key,
+      column: columns[columnIndex].name,
+      value,
+    });
+    setLoad((prev) =>
+      prev.status === "ready"
+        ? {
+            ...prev,
+            page: { ...prev.page, rows: prev.page.rows.map((r, i) => (i === rowIndex ? updated : r)) },
+          }
+        : prev,
+    );
+  };
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
@@ -115,6 +137,7 @@ export function TableView({ table }: { table: SelectedTable }) {
             onSortChange={changeSort}
             filters={filters}
             onFiltersChange={changeFilters}
+            onCellEdit={editable ? editCell : undefined}
           />
         )}
       </div>

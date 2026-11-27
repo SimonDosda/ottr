@@ -21,6 +21,7 @@ pub fn run() {
         commands::connections::disconnect,
         commands::explorer::list_tables,
         commands::explorer::fetch_table_page,
+        commands::explorer::update_cell,
     ]);
 
     #[cfg(debug_assertions)]

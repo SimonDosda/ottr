@@ -2,7 +2,7 @@
 
 A fast, lightweight PostgreSQL client for macOS, built with Tauri, Rust and React.
 
-Tusk is read-only for now: connect, browse schemas and explore table data.
+Connect, browse schemas, explore table data and edit values.
 
 ## Features
 
@@ -12,6 +12,7 @@ Tusk is read-only for now: connect, browse schemas and explore table data.
 - **Table view** with 50 rows per page, values shown exactly as `psql` prints them, `NULL`s marked, and primary keys flagged.
 - **Sorting** on any column, server-side, with the primary key as tie-breaker so paging stays stable.
 - **Per-column filters**: contains, `=`, `≠`, `<`, `≤`, `>`, `≥`, is null and is not null, combined with AND and applied server-side.
+- **Value editing**: double-click a cell to edit it, or set it to `NULL`. Only tables with a primary key are editable; the row is matched on its full primary key and the cell shows the value as Postgres stored it.
 
 ## Getting started
 
@@ -45,7 +46,7 @@ src/                         React frontend
 ├── features/
 │   ├── connections/         Connection list and form
 │   ├── schema/              Schema tree
-│   ├── results/             Result grid, column filter popover, icons
+│   ├── results/             Result grid, cell editor, column filter popover, icons
 │   └── table/               Table view with paging, sort and filters
 └── stores/                  Zustand stores
 
@@ -60,7 +61,9 @@ src-tauri/src/               Rust backend
 └── pg/
     ├── mod.rs               Connecting with tokio-postgres and native TLS
     ├── introspect.rs        Catalog queries: tables and columns
-    └── browse.rs            Paged table queries with sort and filters
+    ├── browse.rs            Paged table queries with sort and filters
+    ├── edit.rs              Single-cell updates by primary key
+    └── sql.rs               Identifier and literal quoting, text-form queries
 ```
 
 The Rust backend owns everything that touches the database: connections, passwords and queries. The frontend only renders data and calls commands.
@@ -70,7 +73,7 @@ The Rust backend owns everything that touches the database: connections, passwor
 - **Type-safe commands.** Rust commands and their types are exported to `src/bindings.ts` by [tauri-specta](https://github.com/specta-rs/tauri-specta) each time a debug build starts. Commit the regenerated file along with the Rust change.
 - **Where data lives.** Connection profiles are stored in `~/Library/Application Support/dev.tusk.app/connections.json`. Passwords are Keychain items under the service `dev.tusk.app`, keyed by connection id.
 - **Values as text.** Table pages use Postgres' simple query protocol, so every value arrives in its text form and any type, including enums, arrays, JSON and custom types, displays without per-type decoding.
-- **SQL safety.** Identifiers are always quoted. Sort and filter columns are checked against the table's real columns. Filter values are escaped like Postgres' `quote_literal` and sent as untyped literals, so Postgres parses them with the column's own type.
+- **SQL safety.** Identifiers are always quoted. Sort and filter columns are checked against the table's real columns. Filter and edited values are escaped like Postgres' `quote_literal` and sent as untyped literals, so Postgres parses them with the column's own type.
 
 Run the Rust tests:
 

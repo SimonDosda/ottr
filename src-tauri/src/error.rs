@@ -8,6 +8,10 @@ pub enum AppError {
     NotConnected,
     #[error("Unknown column {0}")]
     UnknownColumn(String),
+    #[error("Rows can only be edited in tables with a primary key")]
+    NoPrimaryKey,
+    #[error("Row not found, it may have been changed or deleted. Reload the table.")]
+    RowNotFound,
     #[error("Keychain error: {0}")]
     Keychain(#[from] keyring::Error),
     #[error("{0}")]

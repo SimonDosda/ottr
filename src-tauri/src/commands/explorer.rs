@@ -2,7 +2,9 @@ use tauri::State;
 
 use crate::error::AppResult;
 use crate::pg::browse::{self, PageRequest, TablePage};
+use crate::pg::edit::{self, CellUpdate};
 use crate::pg::introspect::{self, TableInfo};
+use crate::pg::sql::TextRow;
 use crate::state::Sessions;
 
 const MAX_PAGE_SIZE: u32 = 1000;
@@ -29,4 +31,17 @@ pub async fn fetch_table_page(
     let client = sessions.client(&connection_id)?;
     request.limit = request.limit.clamp(1, MAX_PAGE_SIZE);
     browse::fetch_page(&client, &schema, &table, &request).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn update_cell(
+    sessions: State<'_, Sessions>,
+    connection_id: String,
+    schema: String,
+    table: String,
+    update: CellUpdate,
+) -> AppResult<TextRow> {
+    let client = sessions.client(&connection_id)?;
+    edit::update_cell(&client, &schema, &table, &update).await
 }

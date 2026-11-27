@@ -1,6 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ColumnInfo, Filter, Sort } from "../../bindings";
+import { CellEditor } from "./CellEditor";
 import { ColumnFilterPopover } from "./ColumnFilterPopover";
+import { displayValue } from "./columnTypes";
 import { FunnelIcon, KeyIcon, SortIcon } from "./icons";
 
 type Props = {
@@ -11,7 +13,10 @@ type Props = {
   onSortChange?: (sort: Sort | null) => void;
   filters?: Filter[];
   onFiltersChange?: (filters: Filter[]) => void;
+  onCellEdit?: (rowIndex: number, columnIndex: number, value: string | null) => Promise<void>;
 };
+
+type CellPosition = { row: number; column: number };
 
 function nextSort(current: Sort | null | undefined, column: string): Sort | null {
   if (current?.column !== column) return { column, descending: false };
@@ -26,8 +31,13 @@ export function ResultGrid({
   onSortChange,
   filters = [],
   onFiltersChange,
+  onCellEdit,
 }: Props) {
   const [openFilter, setOpenFilter] = useState<string | null>(null);
+  const [editing, setEditing] = useState<CellPosition | null>(null);
+
+  const canEdit = !!onCellEdit;
+  useEffect(() => setEditing(null), [rows, canEdit]);
 
   const setColumnFilter = (column: string, filter: Filter | null) => {
     onFiltersChange?.([...filters.filter((f) => f.column !== column), ...(filter ? [filter] : [])]);
@@ -79,7 +89,7 @@ export function ResultGrid({
                 </div>
                 {openFilter === column.name && (
                   <ColumnFilterPopover
-                    column={column.name}
+                    column={column}
                     initial={filter}
                     onApply={(f) => setColumnFilter(column.name, f)}
                     onClose={() => setOpenFilter(null)}
@@ -96,15 +106,31 @@ export function ResultGrid({
             <td className="border-r border-b border-zinc-800/60 px-2 py-1 text-right text-zinc-600 select-none">
               {firstRowNumber + i}
             </td>
-            {row.map((value, j) => (
-              <td
-                key={j}
-                title={value ?? undefined}
-                className="max-w-xs truncate border-r border-b border-zinc-800/60 px-2 py-1 whitespace-nowrap"
-              >
-                {value === null ? <span className="text-zinc-600 italic">NULL</span> : value}
-              </td>
-            ))}
+            {row.map((value, j) =>
+              onCellEdit && editing?.row === i && editing.column === j ? (
+                <td key={j} className="relative border-r border-b border-zinc-800/60 px-2 py-1">
+                  <CellEditor
+                    initial={value}
+                    column={columns[j]}
+                    onSave={(next) => onCellEdit(i, j, next)}
+                    onCancel={() => setEditing(null)}
+                  />
+                </td>
+              ) : (
+                <td
+                  key={j}
+                  title={value === null ? undefined : displayValue(value, columns[j])}
+                  onDoubleClick={onCellEdit && (() => setEditing({ row: i, column: j }))}
+                  className="max-w-xs truncate border-r border-b border-zinc-800/60 px-2 py-1 whitespace-nowrap"
+                >
+                  {value === null ? (
+                    <span className="text-zinc-600 italic">NULL</span>
+                  ) : (
+                    displayValue(value, columns[j])
+                  )}
+                </td>
+              ),
+            )}
           </tr>
         ))}
       </tbody>

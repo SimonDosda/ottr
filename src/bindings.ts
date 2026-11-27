@@ -14,14 +14,43 @@ export const commands = {
 	connect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("connect", { id }, options),
 	disconnect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("disconnect", { id }, options),
 	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
-	fetchTablePage: (connectionId: string, schema: string, table: string, request: PageRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TablePage>("fetch_table_page", { connectionId, schema, table, request }, options),
+	fetchTablePage: (connectionId: string, schema: string, table: string, request: PageRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TablePage_Serialize>("fetch_table_page", { connectionId, schema, table, request }, options),
+	updateCell: (connectionId: string, schema: string, table: string, update: CellUpdate_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("update_cell", { connectionId, schema, table, update }, options),
 };
 
 /* Types */
-export type ColumnInfo = {
+export type CellUpdate = CellUpdate_Serialize | CellUpdate_Deserialize;
+
+export type CellUpdate_Deserialize = {
+	/**  Primary key values of the row, in their text form. */
+	key: KeyValue[],
+	column: string,
+	value?: string | null,
+};
+
+export type CellUpdate_Serialize = {
+	/**  Primary key values of the row, in their text form. */
+	key: KeyValue[],
+	column: string,
+	value: string | null,
+};
+
+export type ColumnInfo = ColumnInfo_Serialize | ColumnInfo_Deserialize;
+
+export type ColumnInfo_Deserialize = {
 	name: string,
 	dataType: string,
 	isPrimaryKey: boolean,
+	/**  Labels of an enum column, in their declared order. */
+	enumValues?: string[] | null,
+};
+
+export type ColumnInfo_Serialize = {
+	name: string,
+	dataType: string,
+	isPrimaryKey: boolean,
+	/**  Labels of an enum column, in their declared order. */
+	enumValues: string[] | null,
 };
 
 export type ConnectionProfile = {
@@ -41,6 +70,11 @@ export type Filter = {
 };
 
 export type FilterOperator = "equals" | "notEquals" | "lessThan" | "lessOrEqual" | "greaterThan" | "greaterOrEqual" | "contains" | "isNull" | "isNotNull";
+
+export type KeyValue = {
+	column: string,
+	value: string,
+};
 
 export type PageRequest = PageRequest_Serialize | PageRequest_Deserialize;
 
@@ -73,8 +107,16 @@ export type TableInfo = {
 
 export type TableKind = "table" | "view" | "materializedView" | "foreignTable";
 
-export type TablePage = {
-	columns: ColumnInfo[],
+export type TablePage = TablePage_Serialize | TablePage_Deserialize;
+
+export type TablePage_Deserialize = {
+	columns: ColumnInfo_Deserialize[],
+	rows: ((string | null)[])[],
+	hasMore: boolean,
+};
+
+export type TablePage_Serialize = {
+	columns: ColumnInfo_Serialize[],
 	rows: ((string | null)[])[],
 	hasMore: boolean,
 };

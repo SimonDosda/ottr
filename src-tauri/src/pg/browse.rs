@@ -1,14 +1,15 @@
 use serde::{Deserialize, Serialize};
-use tokio_postgres::{Client, SimpleQueryMessage};
+use tokio_postgres::Client;
 
 use crate::error::{AppError, AppResult};
 use crate::pg::introspect::{table_columns, ColumnInfo};
+use crate::pg::sql::{quote_ident, quote_literal, text_rows, TextRow};
 
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TablePage {
     pub columns: Vec<ColumnInfo>,
-    pub rows: Vec<Vec<Option<String>>>,
+    pub rows: Vec<TextRow>,
     pub has_more: bool,
 }
 
@@ -107,19 +108,7 @@ pub async fn fetch_page(
         request.offset
     );
 
-    let mut rows: Vec<Vec<Option<String>>> = client
-        .simple_query(&sql)
-        .await?
-        .into_iter()
-        .filter_map(|message| match message {
-            SimpleQueryMessage::Row(row) => Some(
-                (0..row.len())
-                    .map(|i| row.get(i).map(str::to_owned))
-                    .collect(),
-            ),
-            _ => None,
-        })
-        .collect();
+    let mut rows = text_rows(client, &sql).await?;
 
     let has_more = rows.len() > request.limit as usize;
     rows.truncate(request.limit as usize);
@@ -150,20 +139,6 @@ fn filter_condition(filter: &Filter) -> String {
     }
 }
 
-fn quote_ident(ident: &str) -> String {
-    format!("\"{}\"", ident.replace('"', "\"\""))
-}
-
-/// Same rules as Postgres' `quote_literal`, safe whatever `standard_conforming_strings` is set to.
-fn quote_literal(value: &str) -> String {
-    let escaped = value.replace('\'', "''");
-    if value.contains('\\') {
-        format!("E'{}'", escaped.replace('\\', "\\\\"))
-    } else {
-        format!("'{escaped}'")
-    }
-}
-
 fn escape_like(value: &str) -> String {
     value
         .replace('\\', "\\\\")
@@ -177,13 +152,6 @@ mod tests {
 
     fn filter(column: &str, operator: FilterOperator, value: &str) -> Filter {
         Filter { column: column.into(), operator, value: value.into() }
-    }
-
-    #[test]
-    fn quotes_literals() {
-        assert_eq!(quote_literal("plain"), "'plain'");
-        assert_eq!(quote_literal("it's"), "'it''s'");
-        assert_eq!(quote_literal(r"a\'; DROP"), r"E'a\\''; DROP'");
     }
 
     #[test]
