@@ -16,6 +16,9 @@ export const commands = {
 	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
 	fetchTablePage: (connectionId: string, schema: string, table: string, request: PageRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TablePage_Serialize>("fetch_table_page", { connectionId, schema, table, request }, options),
 	updateCell: (connectionId: string, schema: string, table: string, update: CellUpdate_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("update_cell", { connectionId, schema, table, update }, options),
+	listViews: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedView_Serialize[]>("list_views", { connectionId }, options),
+	saveView: (view: SavedView_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_view", { view }, options),
+	deleteView: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_view", { id }, options),
 };
 
 /* Types */
@@ -142,6 +145,33 @@ export type PageRequest_Serialize = {
 	expand: string[][],
 	offset: number,
 	limit: number,
+};
+
+/**  A table with its filters, sort and expanded foreign keys, saved under a name. */
+export type SavedView = SavedView_Serialize | SavedView_Deserialize;
+
+/**  A table with its filters, sort and expanded foreign keys, saved under a name. */
+export type SavedView_Deserialize = {
+	id: string,
+	connectionId: string,
+	name: string,
+	schema: string,
+	table: string,
+	filters: Filter_Deserialize[],
+	sort?: Sort_Deserialize | null,
+	expand: string[][],
+};
+
+/**  A table with its filters, sort and expanded foreign keys, saved under a name. */
+export type SavedView_Serialize = {
+	id: string,
+	connectionId: string,
+	name: string,
+	schema: string,
+	table: string,
+	filters: Filter_Serialize[],
+	sort: Sort_Serialize | null,
+	expand: string[][],
 };
 
 export type Sort = Sort_Serialize | Sort_Deserialize;

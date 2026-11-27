@@ -13,6 +13,7 @@ Connect, browse schemas, explore table data and edit values.
 - **Sorting** on any column, server-side, with the primary key as tie-breaker so paging stays stable.
 - **Per-column filters**: contains, `=`, `≠`, `<`, `≤`, `>`, `≥`, is null and is not null, combined with AND and applied server-side.
 - **Foreign key expansion**: the link button on a foreign key column joins the referenced row's columns in, right after the key. Foreign keys of joined columns can be expanded in turn, and composite keys are supported. Joined columns can be sorted, filtered and edited like the table's own; edits go to the referenced row, which needs a primary key.
+- **Saved views**: save a table with its filters, sort and expanded foreign keys under a name. Views are listed under their connection, above the schemas, and can be updated or saved as new.
 - **Value editing**: double-click a cell to edit it, or set it to `NULL`. Only tables with a primary key are editable; the row is matched on its full primary key and the cell shows the value as Postgres stored it.
 
 ## Getting started

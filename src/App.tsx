@@ -51,7 +51,7 @@ export default function App() {
           />
         ) : selectedTable ? (
           <TableView
-            key={`${selectedTable.connectionId}/${selectedTable.schema}.${selectedTable.name}`}
+            key={`${selectedTable.connectionId}/${selectedTable.schema}.${selectedTable.name}#${selectedTable.view?.id ?? ""}`}
             table={selectedTable}
           />
         ) : (

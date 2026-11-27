@@ -39,7 +39,7 @@ pub struct PageRequest {
     pub limit: u32,
 }
 
-#[derive(Debug, Deserialize, specta::Type)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Sort {
     pub column: String,
@@ -49,7 +49,7 @@ pub struct Sort {
     pub descending: bool,
 }
 
-#[derive(Debug, Deserialize, specta::Type)]
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Filter {
     pub column: String,
@@ -60,7 +60,7 @@ pub struct Filter {
     pub value: String,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum FilterOperator {
     Equals,

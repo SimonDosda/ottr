@@ -1,10 +1,9 @@
-use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
+use crate::storage::json_list::JsonList;
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -26,22 +25,15 @@ pub enum SslMode {
     Require,
 }
 
-pub struct ProfileStore {
-    path: PathBuf,
-    lock: Mutex<()>,
-}
+pub struct ProfileStore(JsonList<ConnectionProfile>);
 
 impl ProfileStore {
     pub fn new(config_dir: PathBuf) -> Self {
-        Self {
-            path: config_dir.join("connections.json"),
-            lock: Mutex::new(()),
-        }
+        Self(JsonList::new(config_dir.join("connections.json")))
     }
 
     pub fn list(&self) -> AppResult<Vec<ConnectionProfile>> {
-        let _guard = self.lock.lock().unwrap();
-        self.read()
+        self.0.list()
     }
 
     pub fn get(&self, id: &str) -> AppResult<ConnectionProfile> {
@@ -52,37 +44,13 @@ impl ProfileStore {
     }
 
     pub fn upsert(&self, profile: ConnectionProfile) -> AppResult<()> {
-        let _guard = self.lock.lock().unwrap();
-        let mut profiles = self.read()?;
-        match profiles.iter_mut().find(|p| p.id == profile.id) {
+        self.0.update(|profiles| match profiles.iter_mut().find(|p| p.id == profile.id) {
             Some(existing) => *existing = profile,
             None => profiles.push(profile),
-        }
-        self.write(&profiles)
+        })
     }
 
     pub fn remove(&self, id: &str) -> AppResult<()> {
-        let _guard = self.lock.lock().unwrap();
-        let mut profiles = self.read()?;
-        profiles.retain(|p| p.id != id);
-        self.write(&profiles)
-    }
-
-    fn read(&self) -> AppResult<Vec<ConnectionProfile>> {
-        match fs::read(&self.path) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(e) => Err(e.into()),
-        }
-    }
-
-    fn write(&self, profiles: &[ConnectionProfile]) -> AppResult<()> {
-        if let Some(dir) = self.path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        let tmp = self.path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(profiles)?)?;
-        fs::rename(&tmp, &self.path)?;
-        Ok(())
+        self.0.update(|profiles| profiles.retain(|p| p.id != id))
     }
 }

@@ -9,6 +9,7 @@ use tauri_specta::{collect_commands, Builder};
 
 use state::Sessions;
 use storage::profiles::ProfileStore;
+use storage::views::ViewStore;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -22,6 +23,9 @@ pub fn run() {
         commands::explorer::list_tables,
         commands::explorer::fetch_table_page,
         commands::explorer::update_cell,
+        commands::views::list_views,
+        commands::views::save_view,
+        commands::views::delete_view,
     ]);
 
     #[cfg(debug_assertions)]
@@ -33,7 +37,9 @@ pub fn run() {
         .manage(Sessions::default())
         .invoke_handler(builder.invoke_handler())
         .setup(|app| {
-            app.manage(ProfileStore::new(app.path().app_config_dir()?));
+            let config_dir = app.path().app_config_dir()?;
+            app.manage(ProfileStore::new(config_dir.clone()));
+            app.manage(ViewStore::new(config_dir));
             Ok(())
         })
         .run(tauri::generate_context!())

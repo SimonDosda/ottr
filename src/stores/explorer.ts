@@ -1,12 +1,12 @@
 import { create } from "zustand";
-import { commands, type TableInfo } from "../bindings";
+import { commands, type SavedView, type TableInfo } from "../bindings";
 
 export type Tree =
   | { status: "connecting" }
-  | { status: "ready"; tables: TableInfo[] }
+  | { status: "ready"; tables: TableInfo[]; views: SavedView[] }
   | { status: "error"; error: string };
 
-export type SelectedTable = { connectionId: string; schema: string; name: string };
+export type SelectedTable = { connectionId: string; schema: string; name: string; view?: SavedView };
 
 type ExplorerState = {
   trees: Record<string, Tree>;
@@ -15,17 +15,31 @@ type ExplorerState = {
   close: (connectionId: string) => Promise<void>;
   refresh: (connectionId: string) => Promise<void>;
   select: (table: SelectedTable | null) => void;
+  saveView: (view: SavedView) => Promise<void>;
+  deleteView: (view: SavedView) => Promise<void>;
 };
+
+const byName = (a: SavedView, b: SavedView) =>
+  a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
 export const useExplorer = create<ExplorerState>((set, get) => {
   const setTree = (connectionId: string, tree: Tree) =>
     set((s) => ({ trees: { ...s.trees, [connectionId]: tree } }));
 
-  const loadTables = async (connectionId: string, connectFirst: boolean) => {
+  const updateViews = (connectionId: string, change: (views: SavedView[]) => SavedView[]) => {
+    const tree = get().trees[connectionId];
+    if (tree?.status === "ready") setTree(connectionId, { ...tree, views: change(tree.views) });
+  };
+
+  const loadTree = async (connectionId: string, connectFirst: boolean) => {
     setTree(connectionId, { status: "connecting" });
     try {
       if (connectFirst) await commands.connect(connectionId);
-      setTree(connectionId, { status: "ready", tables: await commands.listTables(connectionId) });
+      const [tables, views] = await Promise.all([
+        commands.listTables(connectionId),
+        commands.listViews(connectionId),
+      ]);
+      setTree(connectionId, { status: "ready", tables, views });
     } catch (e) {
       setTree(connectionId, { status: "error", error: String(e) });
     }
@@ -34,8 +48,8 @@ export const useExplorer = create<ExplorerState>((set, get) => {
   return {
     trees: {},
     selected: null,
-    open: (connectionId) => loadTables(connectionId, true),
-    refresh: (connectionId) => loadTables(connectionId, false),
+    open: (connectionId) => loadTree(connectionId, true),
+    refresh: (connectionId) => loadTree(connectionId, false),
     close: async (connectionId) => {
       await commands.disconnect(connectionId);
       const trees = { ...get().trees };
@@ -44,5 +58,20 @@ export const useExplorer = create<ExplorerState>((set, get) => {
       set({ trees, selected });
     },
     select: (selected) => set({ selected }),
+    saveView: async (view) => {
+      await commands.saveView(view);
+      updateViews(view.connectionId, (views) =>
+        [...views.filter((v) => v.id !== view.id), view].sort(byName),
+      );
+      set({
+        selected: { connectionId: view.connectionId, schema: view.schema, name: view.table, view },
+      });
+    },
+    deleteView: async (view) => {
+      await commands.deleteView(view.id);
+      updateViews(view.connectionId, (views) => views.filter((v) => v.id !== view.id));
+      const { selected } = get();
+      if (selected?.view?.id === view.id) set({ selected: { ...selected, view: undefined } });
+    },
   };
 });

@@ -1,6 +1,7 @@
 import type { ConnectionProfile } from "../../bindings";
 import { useExplorer } from "../../stores/explorer";
 import { Chevron, SchemaTree } from "../schema/SchemaTree";
+import { ViewList } from "../views/ViewList";
 
 type Props = {
   profiles: ConnectionProfile[];
@@ -64,6 +65,9 @@ export function ConnectionList({ profiles, editingId, onEdit, onNew, onSelectTab
 
                 {tree?.status === "error" && (
                   <p className="py-1 pr-2 pl-5 text-xs break-words text-red-400">{tree.error}</p>
+                )}
+                {tree?.status === "ready" && tree.views.length > 0 && (
+                  <ViewList views={tree.views} onSelect={onSelectTable} />
                 )}
                 {tree?.status === "ready" && (
                   <SchemaTree

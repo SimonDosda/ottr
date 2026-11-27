@@ -5,6 +5,7 @@ use crate::pg;
 use crate::state::Sessions;
 use crate::storage::profiles::{ConnectionProfile, ProfileStore};
 use crate::storage::secrets;
+use crate::storage::views::ViewStore;
 
 #[tauri::command]
 #[specta::specta]
@@ -30,10 +31,12 @@ pub fn save_connection(
 #[specta::specta]
 pub fn delete_connection(
     store: State<'_, ProfileStore>,
+    views: State<'_, ViewStore>,
     sessions: State<'_, Sessions>,
     id: String,
 ) -> AppResult<()> {
     sessions.remove(&id);
+    views.remove_connection(&id)?;
     secrets::delete_password(&id)?;
     store.remove(&id)
 }

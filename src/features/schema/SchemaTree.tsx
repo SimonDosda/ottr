@@ -53,6 +53,7 @@ export function SchemaTree({ connectionId, tables, onSelect }: Props) {
               {schemaTables.map((table) => {
                 const isSelected =
                   selected?.connectionId === connectionId &&
+                  !selected.view &&
                   selected.schema === table.schema &&
                   selected.name === table.name;
                 return (

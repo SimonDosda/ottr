@@ -7,7 +7,7 @@ import {
   type Sort,
   type TablePage,
 } from "../../bindings";
-import type { SelectedTable } from "../../stores/explorer";
+import { useExplorer, type SelectedTable } from "../../stores/explorer";
 import {
   isColumn,
   ResultGrid,
@@ -15,6 +15,7 @@ import {
   startsWith,
   type GridColumn,
 } from "../results/ResultGrid";
+import { SaveViewPopover } from "./SaveViewPopover";
 
 const PAGE_SIZE = 50;
 
@@ -97,9 +98,11 @@ function gridColumns(page: TablePage, table: SelectedTable): GridColumn[] {
 
 export function TableView({ table }: { table: SelectedTable }) {
   const [offset, setOffset] = useState(0);
-  const [sort, setSort] = useState<Sort | null>(null);
-  const [filters, setFilters] = useState<Filter[]>([]);
-  const [expand, setExpand] = useState<string[][]>([]);
+  const [sort, setSort] = useState<Sort | null>(table.view?.sort ?? null);
+  const [filters, setFilters] = useState<Filter[]>(table.view?.filters ?? []);
+  const [expand, setExpand] = useState<string[][]>(table.view?.expand ?? []);
+  const [savingView, setSavingView] = useState(false);
+  const saveView = useExplorer((s) => s.saveView);
   const [columns, setColumns] = useState<GridColumn[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState<Load>({ status: "loading", page: null });
@@ -135,6 +138,18 @@ export function TableView({ table }: { table: SelectedTable }) {
     setFilters(next);
     setOffset(0);
   };
+
+  const saveAsView = (name: string, asNew: boolean) =>
+    saveView({
+      id: asNew || !table.view ? crypto.randomUUID() : table.view.id,
+      connectionId: table.connectionId,
+      name,
+      schema: table.schema,
+      table: table.name,
+      filters,
+      sort,
+      expand,
+    });
 
   /** Collapsing an expansion also collapses the ones inside it, and drops their sort and filters. */
   const toggleExpand = (path: string[]) => {
@@ -208,8 +223,11 @@ export function TableView({ table }: { table: SelectedTable }) {
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="flex items-center gap-3 border-b border-zinc-800 px-4 py-2">
         <h1 className="truncate font-medium text-zinc-100">
-          <span className="text-zinc-500">{table.schema}.</span>
-          {table.name}
+          {table.view && <span className="mr-2">{table.view.name}</span>}
+          <span className={table.view ? "font-normal text-zinc-500" : ""}>
+            <span className="text-zinc-500">{table.schema}.</span>
+            {table.name}
+          </span>
         </h1>
         {sort && (
           <button
@@ -251,6 +269,18 @@ export function TableView({ table }: { table: SelectedTable }) {
         <ToolbarButton onClick={() => setReloadKey((k) => k + 1)} disabled={load.status === "loading"}>
           ↻
         </ToolbarButton>
+        <div className="relative" onMouseDown={(e) => e.stopPropagation()}>
+          <ToolbarButton onClick={() => setSavingView((open) => !open)}>
+            {table.view ? "Save view…" : "Save as view…"}
+          </ToolbarButton>
+          {savingView && (
+            <SaveViewPopover
+              current={table.view}
+              onSave={saveAsView}
+              onClose={() => setSavingView(false)}
+            />
+          )}
+        </div>
       </header>
 
       {load.status === "error" && (
@@ -283,7 +313,7 @@ function ToolbarButton({
   children,
 }: {
   onClick: () => void;
-  disabled: boolean;
+  disabled?: boolean;
   children: string;
 }) {
   return (
