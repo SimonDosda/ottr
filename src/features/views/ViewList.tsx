@@ -27,7 +27,6 @@ export function ViewList({ views, onSelect }: Props) {
           >
             <span className="shrink-0 text-[10px] text-sky-400/70">◆</span>
             <span className="truncate">{view.name}</span>
-            <span className="shrink-0 text-xs text-zinc-500">{view.table}</span>
           </button>
           <button
             title="Delete view"

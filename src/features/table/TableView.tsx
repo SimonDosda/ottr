@@ -222,12 +222,18 @@ export function TableView({ table }: { table: SelectedTable }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="flex items-center gap-3 border-b border-zinc-800 px-4 py-2">
-        <h1 className="truncate font-medium text-zinc-100">
-          {table.view && <span className="mr-2">{table.view.name}</span>}
-          <span className={table.view ? "font-normal text-zinc-500" : ""}>
-            <span className="text-zinc-500">{table.schema}.</span>
-            {table.name}
-          </span>
+        <h1
+          className="truncate font-medium text-zinc-100"
+          title={table.view && `${table.schema}.${table.name}`}
+        >
+          {table.view ? (
+            table.view.name
+          ) : (
+            <>
+              <span className="text-zinc-500">{table.schema}.</span>
+              {table.name}
+            </>
+          )}
         </h1>
         {sort && (
           <button
