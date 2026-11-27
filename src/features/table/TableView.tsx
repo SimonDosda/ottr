@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { commands, type Sort, type TablePage } from "../../bindings";
+import { commands, type ColumnInfo, type Filter, type Sort, type TablePage } from "../../bindings";
 import type { SelectedTable } from "../../stores/explorer";
 import { ResultGrid } from "../results/ResultGrid";
 
@@ -13,6 +13,8 @@ type Load =
 export function TableView({ table }: { table: SelectedTable }) {
   const [offset, setOffset] = useState(0);
   const [sort, setSort] = useState<Sort | null>(null);
+  const [filters, setFilters] = useState<Filter[]>([]);
+  const [columns, setColumns] = useState<ColumnInfo[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState<Load>({ status: "loading", page: null });
 
@@ -20,16 +22,30 @@ export function TableView({ table }: { table: SelectedTable }) {
     let stale = false;
     setLoad((prev) => ({ status: "loading", page: prev.status === "error" ? null : prev.page }));
     commands
-      .fetchTablePage(table.connectionId, table.schema, table.name, sort, offset, PAGE_SIZE)
-      .then((page) => !stale && setLoad({ status: "ready", page }))
+      .fetchTablePage(table.connectionId, table.schema, table.name, {
+        filters,
+        sort,
+        offset,
+        limit: PAGE_SIZE,
+      })
+      .then((page) => {
+        if (stale) return;
+        setLoad({ status: "ready", page });
+        setColumns(page.columns);
+      })
       .catch((e) => !stale && setLoad({ status: "error", error: String(e) }));
     return () => {
       stale = true;
     };
-  }, [table, sort, offset, reloadKey]);
+  }, [table, filters, sort, offset, reloadKey]);
 
   const changeSort = (next: Sort | null) => {
     setSort(next);
+    setOffset(0);
+  };
+
+  const changeFilters = (next: Filter[]) => {
+    setFilters(next);
     setOffset(0);
   };
 
@@ -50,6 +66,15 @@ export function TableView({ table }: { table: SelectedTable }) {
             className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300 hover:bg-zinc-700"
           >
             Sorted by {sort.column} {sort.descending ? "↓" : "↑"} ×
+          </button>
+        )}
+        {filters.length > 0 && (
+          <button
+            onClick={() => changeFilters([])}
+            title={filters.map((f) => f.column).join(", ")}
+            className="shrink-0 rounded bg-sky-950 px-2 py-0.5 text-xs text-sky-300 hover:bg-sky-900"
+          >
+            {filters.length === 1 ? "1 filter" : `${filters.length} filters`} ×
           </button>
         )}
         <div className="flex-1" />
@@ -76,19 +101,21 @@ export function TableView({ table }: { table: SelectedTable }) {
         </ToolbarButton>
       </header>
 
+      {load.status === "error" && (
+        <p className="mx-4 mt-3 rounded bg-red-950 px-3 py-2 text-xs text-red-300">{load.error}</p>
+      )}
+
       <div className="flex-1 overflow-auto">
-        {load.status === "error" ? (
-          <p className="m-4 rounded bg-red-950 px-3 py-2 text-xs text-red-300">{load.error}</p>
-        ) : (
-          page && (
-            <ResultGrid
-              columns={page.columns}
-              rows={page.rows}
-              firstRowNumber={offset + 1}
-              sort={sort}
-              onSortChange={changeSort}
-            />
-          )
+        {columns.length > 0 && (
+          <ResultGrid
+            columns={columns}
+            rows={page?.rows ?? []}
+            firstRowNumber={offset + 1}
+            sort={sort}
+            onSortChange={changeSort}
+            filters={filters}
+            onFiltersChange={changeFilters}
+          />
         )}
       </div>
     </div>

@@ -14,7 +14,7 @@ export const commands = {
 	connect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("connect", { id }, options),
 	disconnect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("disconnect", { id }, options),
 	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
-	fetchTablePage: (connectionId: string, schema: string, table: string, sort: Sort | null, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<TablePage>("fetch_table_page", { connectionId, schema, table, sort, offset, limit }, options),
+	fetchTablePage: (connectionId: string, schema: string, table: string, request: PageRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TablePage>("fetch_table_page", { connectionId, schema, table, request }, options),
 };
 
 /* Types */
@@ -32,6 +32,30 @@ export type ConnectionProfile = {
 	database: string,
 	user: string,
 	sslMode: SslMode,
+};
+
+export type Filter = {
+	column: string,
+	operator: FilterOperator,
+	value: string,
+};
+
+export type FilterOperator = "equals" | "notEquals" | "lessThan" | "lessOrEqual" | "greaterThan" | "greaterOrEqual" | "contains" | "isNull" | "isNotNull";
+
+export type PageRequest = PageRequest_Serialize | PageRequest_Deserialize;
+
+export type PageRequest_Deserialize = {
+	filters: Filter[],
+	sort?: Sort | null,
+	offset: number,
+	limit: number,
+};
+
+export type PageRequest_Serialize = {
+	filters: Filter[],
+	sort: Sort | null,
+	offset: number,
+	limit: number,
 };
 
 export type Sort = {
