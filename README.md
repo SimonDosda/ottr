@@ -1,7 +1,85 @@
-# Tauri + React + Typescript
+# Tusk
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+A fast, lightweight PostgreSQL client for macOS, built with Tauri, Rust and React.
 
-## Recommended IDE Setup
+Tusk is read-only for now: connect, browse schemas and explore table data.
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## Features
+
+- **Saved connections** with host, port, database, user and SSL mode. Passwords are stored in the macOS Keychain, never on disk in plain text.
+- **Test connection** before saving, showing the server version.
+- **Schema tree** listing tables, views, materialized views and foreign tables, grouped by schema.
+- **Table view** with 50 rows per page, values shown exactly as `psql` prints them, `NULL`s marked, and primary keys flagged.
+- **Sorting** on any column, server-side, with the primary key as tie-breaker so paging stays stable.
+- **Per-column filters**: contains, `=`, `≠`, `<`, `≤`, `>`, `≥`, is null and is not null, combined with AND and applied server-side.
+
+## Getting started
+
+Prerequisites:
+
+- Node.js and npm
+- Rust (install with [rustup](https://rustup.rs))
+- Xcode Command Line Tools: `xcode-select --install`
+
+Run the app in development mode:
+
+```bash
+npm install
+npm run tauri dev
+```
+
+The first build compiles the Rust dependencies and takes a few minutes. After that, frontend changes hot-reload and Rust changes rebuild the app automatically.
+
+Build a release `.app` bundle:
+
+```bash
+npm run tauri build
+```
+
+## Project structure
+
+```
+src/                         React frontend
+├── App.tsx                  Layout: sidebar and main panel
+├── bindings.ts              Generated from Rust, do not edit
+├── features/
+│   ├── connections/         Connection list and form
+│   ├── schema/              Schema tree
+│   ├── results/             Result grid, column filter popover, icons
+│   └── table/               Table view with paging, sort and filters
+└── stores/                  Zustand stores
+
+src-tauri/src/               Rust backend
+├── lib.rs                   App setup and command registration
+├── error.rs                 AppError, sent to the frontend as a message
+├── state.rs                 Open Postgres sessions, one per connection
+├── commands/                Thin Tauri command wrappers
+├── storage/
+│   ├── profiles.rs          Connection profiles (JSON file)
+│   └── secrets.rs           Passwords (macOS Keychain)
+└── pg/
+    ├── mod.rs               Connecting with tokio-postgres and native TLS
+    ├── introspect.rs        Catalog queries: tables and columns
+    └── browse.rs            Paged table queries with sort and filters
+```
+
+The Rust backend owns everything that touches the database: connections, passwords and queries. The frontend only renders data and calls commands.
+
+## Development notes
+
+- **Type-safe commands.** Rust commands and their types are exported to `src/bindings.ts` by [tauri-specta](https://github.com/specta-rs/tauri-specta) each time a debug build starts. Commit the regenerated file along with the Rust change.
+- **Where data lives.** Connection profiles are stored in `~/Library/Application Support/dev.tusk.app/connections.json`. Passwords are Keychain items under the service `dev.tusk.app`, keyed by connection id.
+- **Values as text.** Table pages use Postgres' simple query protocol, so every value arrives in its text form and any type, including enums, arrays, JSON and custom types, displays without per-type decoding.
+- **SQL safety.** Identifiers are always quoted. Sort and filter columns are checked against the table's real columns. Filter values are escaped like Postgres' `quote_literal` and sent as untyped literals, so Postgres parses them with the column's own type.
+
+Run the Rust tests:
+
+```bash
+cd src-tauri && cargo test
+```
+
+Type-check the frontend:
+
+```bash
+npx tsc --noEmit
+```
