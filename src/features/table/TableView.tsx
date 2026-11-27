@@ -8,7 +8,13 @@ import {
   type TablePage,
 } from "../../bindings";
 import type { SelectedTable } from "../../stores/explorer";
-import { isColumn, ResultGrid, type GridColumn } from "../results/ResultGrid";
+import {
+  isColumn,
+  ResultGrid,
+  samePath,
+  startsWith,
+  type GridColumn,
+} from "../results/ResultGrid";
 
 const PAGE_SIZE = 50;
 
@@ -21,64 +27,79 @@ type Load =
 type Segment = {
   schema: string;
   table: string;
+  path: string[];
   start: number;
   columns: ColumnInfo[];
   key: { column: string; index: number }[];
-  foreignKey?: ForeignKey;
+  /** Foreign keys of the segment's table. */
+  foreignKeys: ForeignKey[];
+  /** The foreign key this segment was expanded from. */
+  expandedFrom?: ForeignKey;
 };
 
-function segment(
-  schema: string,
-  table: string,
-  start: number,
-  columns: ColumnInfo[],
-  foreignKey?: ForeignKey,
-): Segment {
-  const key = columns.flatMap((c, i) =>
-    c.isPrimaryKey ? [{ column: c.name, index: start + i }] : [],
-  );
-  return { schema, table, start, columns, key, foreignKey };
-}
-
 function segments(page: TablePage, table: SelectedTable): Segment[] {
+  const segment = (start: number, fields: Omit<Segment, "start" | "key">): Segment => ({
+    ...fields,
+    start,
+    key: fields.columns.flatMap((c, i) =>
+      c.isPrimaryKey ? [{ column: c.name, index: start + i }] : [],
+    ),
+  });
   let start = page.columns.length;
   return [
-    segment(table.schema, table.name, 0, page.columns),
+    segment(0, {
+      schema: table.schema,
+      table: table.name,
+      path: [],
+      columns: page.columns,
+      foreignKeys: page.foreignKeys,
+    }),
     ...page.expansions.map((expansion) => {
-      const fk = page.foreignKeys.find((k) => k.name === expansion.foreignKey)!;
-      const joined = segment(fk.referencedSchema, fk.referencedTable, start, expansion.columns, fk);
+      const joined = segment(start, {
+        schema: expansion.foreignKey.referencedSchema,
+        table: expansion.foreignKey.referencedTable,
+        path: expansion.path,
+        columns: expansion.columns,
+        foreignKeys: expansion.foreignKeys,
+        expandedFrom: expansion.foreignKey,
+      });
       start += expansion.columns.length;
       return joined;
     }),
   ];
 }
 
-function segmentColumns(segment: Segment): GridColumn[] {
-  return segment.columns.map((info, i) => ({
-    info,
-    index: segment.start + i,
-    expandedFrom: segment.foreignKey,
-    foreignKeys: [],
-    rowKey: segment.key.length > 0 ? segment.key : undefined,
-  }));
+function isChild(child: Segment, parent: Segment) {
+  return child.path.length === parent.path.length + 1 && startsWith(child.path, parent.path);
 }
 
 /** Each expansion's columns go right after the last column of its foreign key. */
 function gridColumns(page: TablePage, table: SelectedTable): GridColumn[] {
-  const [base, ...joined] = segments(page, table);
-  const position = new Map(page.columns.map((c, i) => [c.name, i]));
-  const after = (fk: ForeignKey) => Math.max(...fk.columns.map((c) => position.get(c)!));
-  return segmentColumns(base).flatMap((column, i) => [
-    { ...column, foreignKeys: page.foreignKeys.filter((fk) => fk.columns.includes(column.info.name)) },
-    ...joined.filter((s) => after(s.foreignKey!) === i).flatMap(segmentColumns),
-  ]);
+  const all = segments(page, table);
+  const place = (segment: Segment): GridColumn[] => {
+    const position = new Map(segment.columns.map((c, i) => [c.name, i]));
+    const after = (fk: ForeignKey) => Math.max(...fk.columns.map((c) => position.get(c)!));
+    const children = all.filter((s) => isChild(s, segment));
+    return segment.columns.flatMap((info, i) => [
+      {
+        info,
+        index: segment.start + i,
+        path: segment.path,
+        expandedFrom: segment.expandedFrom,
+        foreignKeys: segment.foreignKeys.filter((fk) => fk.columns.includes(info.name)),
+        rowKey: segment.key.length > 0 ? segment.key : undefined,
+      },
+      ...children.filter((child) => after(child.expandedFrom!) === i).flatMap(place),
+    ]);
+  };
+  return place(all[0]);
 }
 
 export function TableView({ table }: { table: SelectedTable }) {
   const [offset, setOffset] = useState(0);
   const [sort, setSort] = useState<Sort | null>(null);
   const [filters, setFilters] = useState<Filter[]>([]);
-  const [expand, setExpand] = useState<string[]>([]);
+  const [expand, setExpand] = useState<string[][]>([]);
   const [columns, setColumns] = useState<GridColumn[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState<Load>({ status: "loading", page: null });
@@ -115,19 +136,19 @@ export function TableView({ table }: { table: SelectedTable }) {
     setOffset(0);
   };
 
-  const toggleExpand = (foreignKey: string) => {
-    if (!expand.includes(foreignKey)) {
-      setExpand([...expand, foreignKey]);
+  /** Collapsing an expansion also collapses the ones inside it, and drops their sort and filters. */
+  const toggleExpand = (path: string[]) => {
+    if (!expand.some((p) => samePath(p, path))) {
+      setExpand([...expand, path]);
       return;
     }
-    setExpand(expand.filter((k) => k !== foreignKey));
-    if (sort?.foreignKey === foreignKey) changeSort(null);
-    if (filters.some((f) => f.foreignKey === foreignKey)) {
-      changeFilters(filters.filter((f) => f.foreignKey !== foreignKey));
-    }
+    const inside = (target: { path?: string[] }) => startsWith(target.path ?? [], path);
+    setExpand(expand.filter((p) => !startsWith(p, path)));
+    if (sort && inside(sort)) changeSort(null);
+    if (filters.some(inside)) changeFilters(filters.filter((f) => !inside(f)));
   };
 
-  const columnLabel = (target: { column: string; foreignKey?: string | null }) => {
+  const columnLabel = (target: { column: string; path?: string[] }) => {
     const fk = columns.find((c) => isColumn(target, c))?.expandedFrom;
     return fk ? `${fk.referencedTable}.${target.column}` : target.column;
   };
@@ -154,17 +175,20 @@ export function TableView({ table }: { table: SelectedTable }) {
       value,
     });
 
-    const changesKey = fk
-      ? fk.referencedColumns.includes(column.info.name)
-      : page.expansions.some((e) =>
-          page.foreignKeys.some((k) => k.name === e.foreignKey && k.columns.includes(column.info.name)),
-        );
+    const all = segments(page, table);
+    const isTarget = (s: Segment) => s.schema === schema && s.table === name;
+    const changesKey = all.some(
+      (s) =>
+        (isTarget(s) && s.expandedFrom?.referencedColumns.includes(column.info.name)) ||
+        (s.expandedFrom?.columns.includes(column.info.name) &&
+          all.some((parent) => isChild(s, parent) && isTarget(parent))),
+    );
     if (changesKey) {
       setReloadKey((k) => k + 1);
       return;
     }
 
-    const copies = segments(page, table).filter((s) => s.schema === schema && s.table === name);
+    const copies = all.filter(isTarget);
     const replaceCopies = (r: (string | null)[]) =>
       copies.reduce(
         (r, s) =>

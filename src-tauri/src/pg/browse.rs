@@ -20,8 +20,11 @@ pub struct TablePage {
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Expansion {
-    pub foreign_key: String,
+    pub path: Vec<String>,
+    pub foreign_key: ForeignKey,
     pub columns: Vec<ColumnInfo>,
+    /// Foreign keys of the referenced table, which can be expanded in turn.
+    pub foreign_keys: Vec<ForeignKey>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -29,8 +32,9 @@ pub struct Expansion {
 pub struct PageRequest {
     pub filters: Vec<Filter>,
     pub sort: Option<Sort>,
-    /// Names of the foreign keys to expand.
-    pub expand: Vec<String>,
+    /// Foreign keys to expand, each as the path of foreign key names followed from the table.
+    /// A path's parent must come before it.
+    pub expand: Vec<Vec<String>>,
     pub offset: u32,
     pub limit: u32,
 }
@@ -39,8 +43,9 @@ pub struct PageRequest {
 #[serde(rename_all = "camelCase")]
 pub struct Sort {
     pub column: String,
-    /// Set when the column comes from this expanded foreign key.
-    pub foreign_key: Option<String>,
+    /// Path of the expansion the column comes from, empty for the table's own columns.
+    #[serde(default)]
+    pub path: Vec<String>,
     pub descending: bool,
 }
 
@@ -48,8 +53,9 @@ pub struct Sort {
 #[serde(rename_all = "camelCase")]
 pub struct Filter {
     pub column: String,
-    /// Set when the column comes from this expanded foreign key.
-    pub foreign_key: Option<String>,
+    /// Path of the expansion the column comes from, empty for the table's own columns.
+    #[serde(default)]
+    pub path: Vec<String>,
     pub operator: FilterOperator,
     pub value: String,
 }
@@ -85,35 +91,45 @@ pub async fn fetch_page(
     let mut selects = vec![format!("{BASE}.*")];
     let mut joins = String::new();
     let mut expansions = Vec::new();
-    for (i, name) in request.expand.iter().enumerate() {
-        let foreign_key = foreign_keys
+    for (i, path) in request.expand.iter().enumerate() {
+        let unknown = || AppError::UnknownForeignKey(path.join(" → "));
+        let (name, parent_path) = path.split_last().ok_or_else(unknown)?;
+        let (parent_alias, parent_keys) = if parent_path.is_empty() {
+            (BASE.to_owned(), &foreign_keys)
+        } else {
+            let j = expansions
+                .iter()
+                .position(|e: &Expansion| e.path == parent_path)
+                .ok_or_else(unknown)?;
+            (expansion_alias(j), &expansions[j].foreign_keys)
+        };
+        let foreign_key = parent_keys
             .iter()
             .find(|fk| &fk.name == name)
-            .ok_or_else(|| AppError::UnknownForeignKey(name.clone()))?;
+            .ok_or_else(unknown)?
+            .clone();
+
         let alias = expansion_alias(i);
         selects.push(format!("{alias}.*"));
-        joins.push_str(&expansion_join(&alias, foreign_key));
+        joins.push_str(&expansion_join(&parent_alias, &alias, &foreign_key));
+        let (schema, table) = (&foreign_key.referenced_schema, &foreign_key.referenced_table);
         expansions.push(Expansion {
-            foreign_key: name.clone(),
-            columns: table_columns(
-                client,
-                &foreign_key.referenced_schema,
-                &foreign_key.referenced_table,
-            )
-            .await?,
+            path: path.clone(),
+            columns: table_columns(client, schema, table).await?,
+            foreign_keys: table_foreign_keys(client, schema, table).await?,
+            foreign_key,
         });
     }
 
-    let column_ref = |name: &str, foreign_key: Option<&String>| {
-        let (alias, source) = match foreign_key {
-            None => (BASE.to_owned(), &columns),
-            Some(fk) => {
-                let i = expansions
-                    .iter()
-                    .position(|e| &e.foreign_key == fk)
-                    .ok_or_else(|| AppError::UnknownForeignKey(fk.clone()))?;
-                (expansion_alias(i), &expansions[i].columns)
-            }
+    let column_ref = |name: &str, path: &[String]| {
+        let (alias, source) = if path.is_empty() {
+            (BASE.to_owned(), &columns)
+        } else {
+            let i = expansions
+                .iter()
+                .position(|e| e.path == path)
+                .ok_or_else(|| AppError::UnknownForeignKey(path.join(" → ")))?;
+            (expansion_alias(i), &expansions[i].columns)
         };
         if source.iter().any(|c| c.name == name) {
             Ok(format!("{alias}.{}", quote_ident(name)))
@@ -125,7 +141,7 @@ pub async fn fetch_page(
     let mut conditions = Vec::new();
     for filter in &request.filters {
         conditions.push(filter_condition(
-            &column_ref(&filter.column, filter.foreign_key.as_ref())?,
+            &column_ref(&filter.column, &filter.path)?,
             filter,
         ));
     }
@@ -136,7 +152,7 @@ pub async fn fetch_page(
     };
 
     let sort_column = match &request.sort {
-        Some(sort) => Some(column_ref(&sort.column, sort.foreign_key.as_ref())?),
+        Some(sort) => Some(column_ref(&sort.column, &sort.path)?),
         None => None,
     };
     let mut order_by = Vec::new();
@@ -185,12 +201,14 @@ fn base_column(name: &str) -> String {
     format!("{BASE}.{}", quote_ident(name))
 }
 
-fn expansion_join(alias: &str, foreign_key: &ForeignKey) -> String {
+fn expansion_join(from: &str, alias: &str, foreign_key: &ForeignKey) -> String {
     let on = foreign_key
         .columns
         .iter()
         .zip(&foreign_key.referenced_columns)
-        .map(|(column, referenced)| format!("{} = {alias}.{}", base_column(column), quote_ident(referenced)))
+        .map(|(column, referenced)| {
+            format!("{from}.{} = {alias}.{}", quote_ident(column), quote_ident(referenced))
+        })
         .collect::<Vec<_>>()
         .join(" AND ");
     format!(
@@ -234,7 +252,7 @@ mod tests {
     use super::*;
 
     fn filter(column: &str, operator: FilterOperator, value: &str) -> Filter {
-        Filter { column: column.into(), foreign_key: None, operator, value: value.into() }
+        Filter { column: column.into(), path: vec![], operator, value: value.into() }
     }
 
     #[test]
@@ -267,8 +285,8 @@ mod tests {
             referenced_columns: vec!["x".into(), "y".into()],
         };
         assert_eq!(
-            expansion_join("e0", &foreign_key),
-            r#" LEFT JOIN "s"."r" AS e0 ON t."a" = e0."x" AND t."b" = e0."y""#
+            expansion_join("e0", "e1", &foreign_key),
+            r#" LEFT JOIN "s"."r" AS e1 ON e0."a" = e1."x" AND e0."b" = e1."y""#
         );
     }
 }

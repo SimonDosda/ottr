@@ -90,7 +90,7 @@ pub async fn table_columns(client: &Client, schema: &str, table: &str) -> AppRes
         .collect())
 }
 
-#[derive(Debug, Serialize, specta::Type)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ForeignKey {
     pub name: String,

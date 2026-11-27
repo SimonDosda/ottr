@@ -68,14 +68,20 @@ export type Expansion = Expansion_Serialize | Expansion_Deserialize;
 
 /**  Columns of the row a foreign key references, joined into the page. */
 export type Expansion_Deserialize = {
-	foreignKey: string,
+	path: string[],
+	foreignKey: ForeignKey,
 	columns: ColumnInfo_Deserialize[],
+	/**  Foreign keys of the referenced table, which can be expanded in turn. */
+	foreignKeys: ForeignKey[],
 };
 
 /**  Columns of the row a foreign key references, joined into the page. */
 export type Expansion_Serialize = {
-	foreignKey: string,
+	path: string[],
+	foreignKey: ForeignKey,
 	columns: ColumnInfo_Serialize[],
+	/**  Foreign keys of the referenced table, which can be expanded in turn. */
+	foreignKeys: ForeignKey[],
 };
 
 export type Filter = Filter_Serialize | Filter_Deserialize;
@@ -84,16 +90,16 @@ export type FilterOperator = "equals" | "notEquals" | "lessThan" | "lessOrEqual"
 
 export type Filter_Deserialize = {
 	column: string,
-	/**  Set when the column comes from this expanded foreign key. */
-	foreignKey?: string | null,
+	/**  Path of the expansion the column comes from, empty for the table's own columns. */
+	path?: string[],
 	operator: FilterOperator,
 	value: string,
 };
 
 export type Filter_Serialize = {
 	column: string,
-	/**  Set when the column comes from this expanded foreign key. */
-	foreignKey: string | null,
+	/**  Path of the expansion the column comes from, empty for the table's own columns. */
+	path: string[],
 	operator: FilterOperator,
 	value: string,
 };
@@ -117,8 +123,11 @@ export type PageRequest = PageRequest_Serialize | PageRequest_Deserialize;
 export type PageRequest_Deserialize = {
 	filters: Filter_Deserialize[],
 	sort?: Sort_Deserialize | null,
-	/**  Names of the foreign keys to expand. */
-	expand: string[],
+	/**
+	 *  Foreign keys to expand, each as the path of foreign key names followed from the table.
+	 *  A path's parent must come before it.
+	 */
+	expand: string[][],
 	offset: number,
 	limit: number,
 };
@@ -126,8 +135,11 @@ export type PageRequest_Deserialize = {
 export type PageRequest_Serialize = {
 	filters: Filter_Serialize[],
 	sort: Sort_Serialize | null,
-	/**  Names of the foreign keys to expand. */
-	expand: string[],
+	/**
+	 *  Foreign keys to expand, each as the path of foreign key names followed from the table.
+	 *  A path's parent must come before it.
+	 */
+	expand: string[][],
 	offset: number,
 	limit: number,
 };
@@ -136,15 +148,15 @@ export type Sort = Sort_Serialize | Sort_Deserialize;
 
 export type Sort_Deserialize = {
 	column: string,
-	/**  Set when the column comes from this expanded foreign key. */
-	foreignKey?: string | null,
+	/**  Path of the expansion the column comes from, empty for the table's own columns. */
+	path?: string[],
 	descending: boolean,
 };
 
 export type Sort_Serialize = {
 	column: string,
-	/**  Set when the column comes from this expanded foreign key. */
-	foreignKey: string | null,
+	/**  Path of the expansion the column comes from, empty for the table's own columns. */
+	path: string[],
 	descending: boolean,
 };
 

@@ -9,6 +9,8 @@ export type GridColumn = {
   info: ColumnInfo;
   /** Position of the column's value in each row. */
   index: number;
+  /** Path of the expansion the column comes from, empty for the table's own columns. */
+  path: string[];
   /** Set on columns joined in from the row this foreign key references. */
   expandedFrom?: ForeignKey;
   foreignKeys: ForeignKey[];
@@ -16,11 +18,16 @@ export type GridColumn = {
   rowKey?: { column: string; index: number }[];
 };
 
-export function isColumn(target: { column: string; foreignKey?: string | null }, column: GridColumn) {
-  return (
-    target.column === column.info.name &&
-    (target.foreignKey ?? null) === (column.expandedFrom?.name ?? null)
-  );
+export function startsWith(path: string[], prefix: string[]) {
+  return path.length >= prefix.length && prefix.every((name, i) => path[i] === name);
+}
+
+export function samePath(a: string[], b: string[]) {
+  return a.length === b.length && startsWith(a, b);
+}
+
+export function isColumn(target: { column: string; path?: string[] }, column: GridColumn) {
+  return target.column === column.info.name && samePath(target.path ?? [], column.path);
 }
 
 type Props = {
@@ -32,14 +39,14 @@ type Props = {
   filters?: Filter[];
   onFiltersChange?: (filters: Filter[]) => void;
   onCellEdit?: (rowIndex: number, column: GridColumn, value: string | null) => Promise<void>;
-  expanded?: string[];
-  onToggleExpand?: (foreignKey: string) => void;
+  expanded?: string[][];
+  onToggleExpand?: (path: string[]) => void;
 };
 
 type CellPosition = { row: number; column: number };
 
 function nextSort(current: Sort | null | undefined, column: GridColumn): Sort | null {
-  const target = { column: column.info.name, foreignKey: column.expandedFrom?.name ?? null };
+  const target = { column: column.info.name, path: column.path };
   if (!current || !isColumn(current, column)) return { ...target, descending: false };
   return current.descending ? null : { ...target, descending: true };
 }
@@ -65,7 +72,7 @@ export function ResultGrid({
   const setColumnFilter = (column: GridColumn, filter: Filter | null) => {
     onFiltersChange?.([
       ...filters.filter((f) => !isColumn(f, column)),
-      ...(filter ? [{ ...filter, foreignKey: column.expandedFrom?.name ?? null }] : []),
+      ...(filter ? [{ ...filter, path: column.path }] : []),
     ]);
     setOpenFilter(null);
   };
@@ -76,14 +83,14 @@ export function ResultGrid({
         <tr>
           <th className="border-r border-b border-zinc-800 px-2 py-1" />
           {columns.map((gridColumn) => {
-            const { info: column, index, expandedFrom, foreignKeys } = gridColumn;
+            const { info: column, index, path, expandedFrom, foreignKeys } = gridColumn;
             const filter = filters.find((f) => isColumn(f, gridColumn));
             const sortDirection =
               sort && isColumn(sort, gridColumn) ? (sort.descending ? "desc" : "asc") : null;
             return (
               <th
                 key={index}
-                title={expandedFrom && `Joined through ${expandedFrom.name}`}
+                title={expandedFrom && `Joined through ${path.join(" → ")}`}
                 className={`relative border-r border-b border-zinc-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${expandedFrom ? "bg-sky-950/60" : ""}`}
               >
                 <div className="flex items-center gap-3">
@@ -102,12 +109,13 @@ export function ResultGrid({
                   <div className="flex items-center">
                     {onToggleExpand &&
                       foreignKeys.map((fk) => {
-                        const isExpanded = expanded.includes(fk.name);
+                        const fkPath = [...path, fk.name];
+                        const isExpanded = expanded.some((p) => samePath(p, fkPath));
                         return (
                           <HeaderButton
                             key={fk.name}
                             title={`${isExpanded ? "Hide" : "Show"} ${fk.referencedSchema}.${fk.referencedTable} (${fk.name})`}
-                            onClick={() => onToggleExpand(fk.name)}
+                            onClick={() => onToggleExpand(fkPath)}
                           >
                             <LinkIcon active={isExpanded} />
                           </HeaderButton>
