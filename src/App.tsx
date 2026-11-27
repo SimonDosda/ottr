@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ConnectionProfile } from "./bindings";
 import { ConnectionForm } from "./features/connections/ConnectionForm";
 import { ConnectionList } from "./features/connections/ConnectionList";
+import { ResizableSidebar } from "./features/layout/ResizableSidebar";
 import { TableView } from "./features/table/TableView";
 import { useConnections } from "./stores/connections";
 import { useExplorer } from "./stores/explorer";
@@ -31,7 +32,7 @@ export default function App() {
 
   return (
     <div className="flex h-full">
-      <aside className="w-64 shrink-0 border-r border-zinc-800 bg-zinc-900/50">
+      <ResizableSidebar>
         <ConnectionList
           profiles={profiles}
           editingId={editing?.profile.id ?? null}
@@ -39,7 +40,7 @@ export default function App() {
           onNew={() => setEditing({ profile: newProfile(), isNew: true })}
           onSelectTable={() => setEditing(null)}
         />
-      </aside>
+      </ResizableSidebar>
 
       <main className="flex min-w-0 flex-1 overflow-y-auto">
         {editing ? (
