@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +42,13 @@ impl ProfileStore {
     pub fn list(&self) -> AppResult<Vec<ConnectionProfile>> {
         let _guard = self.lock.lock().unwrap();
         self.read()
+    }
+
+    pub fn get(&self, id: &str) -> AppResult<ConnectionProfile> {
+        self.list()?
+            .into_iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| AppError::ConnectionNotFound(id.to_owned()))
     }
 
     pub fn upsert(&self, profile: ConnectionProfile) -> AppResult<()> {

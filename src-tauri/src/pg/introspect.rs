@@ -1,0 +1,85 @@
+use serde::Serialize;
+use tokio_postgres::Client;
+
+use crate::error::AppResult;
+
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TableInfo {
+    pub schema: String,
+    pub name: String,
+    pub kind: TableKind,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TableKind {
+    Table,
+    View,
+    MaterializedView,
+    ForeignTable,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ColumnInfo {
+    pub name: String,
+    pub data_type: String,
+    pub is_primary_key: bool,
+}
+
+pub async fn list_tables(client: &Client) -> AppResult<Vec<TableInfo>> {
+    let rows = client
+        .query(
+            "SELECT n.nspname, c.relname, c.relkind::text
+             FROM pg_class c
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+               AND NOT c.relispartition
+               AND n.nspname <> 'information_schema'
+               AND n.nspname NOT LIKE 'pg\\_%'
+             ORDER BY n.nspname, c.relname",
+            &[],
+        )
+        .await?;
+
+    Ok(rows
+        .iter()
+        .map(|row| TableInfo {
+            schema: row.get(0),
+            name: row.get(1),
+            kind: match row.get::<_, &str>(2) {
+                "v" => TableKind::View,
+                "m" => TableKind::MaterializedView,
+                "f" => TableKind::ForeignTable,
+                _ => TableKind::Table,
+            },
+        })
+        .collect())
+}
+
+pub async fn table_columns(client: &Client, schema: &str, table: &str) -> AppResult<Vec<ColumnInfo>> {
+    let rows = client
+        .query(
+            "SELECT a.attname::text,
+                    format_type(a.atttypid, a.atttypmod),
+                    COALESCE(a.attnum = ANY(i.indkey::int2[]), false)
+             FROM pg_attribute a
+             LEFT JOIN pg_index i ON i.indrelid = a.attrelid AND i.indisprimary
+             WHERE a.attrelid = format('%I.%I', $1::text, $2::text)::regclass
+               AND a.attnum > 0
+               AND NOT a.attisdropped
+             ORDER BY a.attnum",
+            &[&schema, &table],
+        )
+        .await?;
+
+    Ok(rows
+        .iter()
+        .map(|row| ColumnInfo {
+            name: row.get(0),
+            data_type: row.get(1),
+            is_primary_key: row.get(2),
+        })
+        .collect())
+}

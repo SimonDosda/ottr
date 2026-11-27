@@ -11,9 +11,19 @@ export const commands = {
 	deleteConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_connection", { id }, options),
 	/**  Returns the server version. Falls back to the stored password when `password` is `None`. */
 	testConnection: (profile: ConnectionProfile, password: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("test_connection", { profile, password }, options),
+	connect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("connect", { id }, options),
+	disconnect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("disconnect", { id }, options),
+	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
+	fetchTablePage: (connectionId: string, schema: string, table: string, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<TablePage>("fetch_table_page", { connectionId, schema, table, offset, limit }, options),
 };
 
 /* Types */
+export type ColumnInfo = {
+	name: string,
+	dataType: string,
+	isPrimaryKey: boolean,
+};
+
 export type ConnectionProfile = {
 	id: string,
 	name: string,
@@ -25,3 +35,17 @@ export type ConnectionProfile = {
 };
 
 export type SslMode = "disable" | "prefer" | "require";
+
+export type TableInfo = {
+	schema: string,
+	name: string,
+	kind: TableKind,
+};
+
+export type TableKind = "table" | "view" | "materializedView" | "foreignTable";
+
+export type TablePage = {
+	columns: ColumnInfo[],
+	rows: ((string | null)[])[],
+	hasMore: boolean,
+};

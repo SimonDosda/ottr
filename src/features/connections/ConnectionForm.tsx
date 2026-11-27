@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { commands, type ConnectionProfile, type SslMode } from "../../bindings";
 import { useConnections } from "../../stores/connections";
+import { useExplorer } from "../../stores/explorer";
 
 type Props = {
   initial: ConnectionProfile;
@@ -15,6 +16,7 @@ const inputClass =
 
 export function ConnectionForm({ initial, isNew, onClose }: Props) {
   const { save, remove } = useConnections();
+  const closeTree = useExplorer((s) => s.close);
   const [profile, setProfile] = useState(initial);
   const [password, setPassword] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>(null);
@@ -50,6 +52,7 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
 
   const handleDelete = () =>
     run("Deleting…", async () => {
+      await closeTree(profile.id);
       await remove(profile.id);
       onClose();
     });

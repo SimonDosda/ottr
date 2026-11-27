@@ -1,11 +1,13 @@
 mod commands;
 mod error;
 mod pg;
+mod state;
 mod storage;
 
 use tauri::Manager;
 use tauri_specta::{collect_commands, Builder};
 
+use state::Sessions;
 use storage::profiles::ProfileStore;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -15,6 +17,10 @@ pub fn run() {
         commands::connections::save_connection,
         commands::connections::delete_connection,
         commands::connections::test_connection,
+        commands::connections::connect,
+        commands::connections::disconnect,
+        commands::explorer::list_tables,
+        commands::explorer::fetch_table_page,
     ]);
 
     #[cfg(debug_assertions)]
@@ -23,6 +29,7 @@ pub fn run() {
         .expect("failed to export TypeScript bindings");
 
     tauri::Builder::default()
+        .manage(Sessions::default())
         .invoke_handler(builder.invoke_handler())
         .setup(|app| {
             app.manage(ProfileStore::new(app.path().app_config_dir()?));

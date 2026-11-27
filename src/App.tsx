@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import type { ConnectionProfile } from "./bindings";
 import { ConnectionForm } from "./features/connections/ConnectionForm";
 import { ConnectionList } from "./features/connections/ConnectionList";
+import { TableView } from "./features/table/TableView";
 import { useConnections } from "./stores/connections";
+import { useExplorer } from "./stores/explorer";
 
 type Editing = { profile: ConnectionProfile; isNew: boolean } | null;
 
@@ -20,6 +22,7 @@ function newProfile(): ConnectionProfile {
 
 export default function App() {
   const { profiles, load } = useConnections();
+  const selectedTable = useExplorer((s) => s.selected);
   const [editing, setEditing] = useState<Editing>(null);
 
   useEffect(() => {
@@ -31,13 +34,14 @@ export default function App() {
       <aside className="w-64 shrink-0 border-r border-zinc-800 bg-zinc-900/50">
         <ConnectionList
           profiles={profiles}
-          selectedId={editing?.profile.id ?? null}
-          onSelect={(profile) => setEditing({ profile, isNew: false })}
+          editingId={editing?.profile.id ?? null}
+          onEdit={(profile) => setEditing({ profile, isNew: false })}
           onNew={() => setEditing({ profile: newProfile(), isNew: true })}
+          onSelectTable={() => setEditing(null)}
         />
       </aside>
 
-      <main className="flex flex-1 overflow-y-auto">
+      <main className="flex min-w-0 flex-1 overflow-y-auto">
         {editing ? (
           <ConnectionForm
             key={editing.profile.id}
@@ -45,8 +49,13 @@ export default function App() {
             isNew={editing.isNew}
             onClose={() => setEditing(null)}
           />
+        ) : selectedTable ? (
+          <TableView
+            key={`${selectedTable.connectionId}/${selectedTable.schema}.${selectedTable.name}`}
+            table={selectedTable}
+          />
         ) : (
-          <div className="m-auto text-zinc-500">Select a connection or create a new one.</div>
+          <div className="m-auto text-zinc-500">Open a connection and pick a table.</div>
         )}
       </main>
     </div>

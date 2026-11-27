@@ -2,6 +2,10 @@ use serde::{Serialize, Serializer};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
+    #[error("Connection {0} not found")]
+    ConnectionNotFound(String),
+    #[error("Not connected")]
+    NotConnected,
     #[error("Keychain error: {0}")]
     Keychain(#[from] keyring::Error),
     #[error("{0}")]

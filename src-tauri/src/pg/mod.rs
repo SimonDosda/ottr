@@ -1,3 +1,6 @@
+pub mod browse;
+pub mod introspect;
+
 use std::time::Duration;
 
 use native_tls::TlsConnector;
