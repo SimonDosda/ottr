@@ -49,3 +49,20 @@ export function LinkIcon({ active }: { active: boolean }) {
     </svg>
   );
 }
+
+export function EyeOffIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className="size-3.5 text-ink-500"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    >
+      <path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" />
+      <circle cx="8" cy="8" r="2" />
+      <path d="M2.5 13.5 13.5 2.5" />
+    </svg>
+  );
+}

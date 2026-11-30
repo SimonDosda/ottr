@@ -56,6 +56,20 @@ export type ColumnInfo_Serialize = {
 	enumValues: string[] | null,
 };
 
+export type ColumnRef = ColumnRef_Serialize | ColumnRef_Deserialize;
+
+export type ColumnRef_Deserialize = {
+	column: string,
+	/**  Path of the expansion the column comes from, empty for the table's own columns. */
+	path?: string[],
+};
+
+export type ColumnRef_Serialize = {
+	column: string,
+	/**  Path of the expansion the column comes from, empty for the table's own columns. */
+	path: string[],
+};
+
 export type ConnectionColor = "blue" | "teal" | "green" | "yellow" | "orange" | "red" | "pink" | "purple" | "gray";
 
 export type ConnectionProfile = ConnectionProfile_Serialize | ConnectionProfile_Deserialize;
@@ -163,10 +177,10 @@ export type PageRequest_Serialize = {
 	limit: number,
 };
 
-/**  A table with its filters, sort and expanded foreign keys, saved under a name. */
+/**  A table with its filters, sort, expanded foreign keys and hidden columns, saved under a name. */
 export type SavedView = SavedView_Serialize | SavedView_Deserialize;
 
-/**  A table with its filters, sort and expanded foreign keys, saved under a name. */
+/**  A table with its filters, sort, expanded foreign keys and hidden columns, saved under a name. */
 export type SavedView_Deserialize = {
 	id: string,
 	connectionId: string,
@@ -176,9 +190,10 @@ export type SavedView_Deserialize = {
 	filters: Filter_Deserialize[],
 	sort?: Sort_Deserialize | null,
 	expand: string[][],
+	hidden?: ColumnRef_Deserialize[],
 };
 
-/**  A table with its filters, sort and expanded foreign keys, saved under a name. */
+/**  A table with its filters, sort, expanded foreign keys and hidden columns, saved under a name. */
 export type SavedView_Serialize = {
 	id: string,
 	connectionId: string,
@@ -188,6 +203,7 @@ export type SavedView_Serialize = {
 	filters: Filter_Serialize[],
 	sort: Sort_Serialize | null,
 	expand: string[][],
+	hidden: ColumnRef_Serialize[],
 };
 
 export type Sort = Sort_Serialize | Sort_Deserialize;

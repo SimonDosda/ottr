@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   commands,
   type ColumnInfo,
+  type ColumnRef,
   type Filter,
   type ForeignKey,
   type Sort,
@@ -101,6 +102,7 @@ export function TableView({ table }: { table: SelectedTable }) {
   const [sort, setSort] = useState<Sort | null>(table.view?.sort ?? null);
   const [filters, setFilters] = useState<Filter[]>(table.view?.filters ?? []);
   const [expand, setExpand] = useState<string[][]>(table.view?.expand ?? []);
+  const [hidden, setHidden] = useState<ColumnRef[]>(table.view?.hidden ?? []);
   const [savingView, setSavingView] = useState(false);
   const saveView = useExplorer((s) => s.saveView);
   const [columns, setColumns] = useState<GridColumn[]>([]);
@@ -149,9 +151,13 @@ export function TableView({ table }: { table: SelectedTable }) {
       filters,
       sort,
       expand,
+      hidden,
     });
 
-  /** Collapsing an expansion also collapses the ones inside it, and drops their sort and filters. */
+  /**
+   * Collapsing an expansion also collapses the ones inside it, and drops their sort, filters and
+   * hidden columns.
+   */
   const toggleExpand = (path: string[]) => {
     if (!expand.some((p) => samePath(p, path))) {
       setExpand([...expand, path]);
@@ -161,7 +167,13 @@ export function TableView({ table }: { table: SelectedTable }) {
     setExpand(expand.filter((p) => !startsWith(p, path)));
     if (sort && inside(sort)) changeSort(null);
     if (filters.some(inside)) changeFilters(filters.filter((f) => !inside(f)));
+    setHidden(hidden.filter((h) => !inside(h)));
   };
+
+  const hideColumn = (column: GridColumn) =>
+    setHidden([...hidden, { column: column.info.name, path: column.path }]);
+
+  const visibleColumns = columns.filter((c) => !hidden.some((h) => isColumn(h, c)));
 
   const columnLabel = (target: { column: string; path?: string[] }) => {
     const fk = columns.find((c) => isColumn(target, c))?.expandedFrom;
@@ -253,6 +265,15 @@ export function TableView({ table }: { table: SelectedTable }) {
             {filters.length === 1 ? "1 filter" : `${filters.length} filters`} ×
           </button>
         )}
+        {hidden.length > 0 && (
+          <button
+            onClick={() => setHidden([])}
+            title={`Show ${hidden.map(columnLabel).join(", ")}`}
+            className="shrink-0 rounded bg-ink-800 px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-700"
+          >
+            {hidden.length === 1 ? "1 hidden column" : `${hidden.length} hidden columns`} ×
+          </button>
+        )}
         <div className="flex-1" />
         {load.status === "loading" && <span className="text-xs text-ink-500">Loading…</span>}
         {page && (
@@ -294,9 +315,9 @@ export function TableView({ table }: { table: SelectedTable }) {
       )}
 
       <div className="flex-1 overflow-auto">
-        {columns.length > 0 && (
+        {visibleColumns.length > 0 && (
           <ResultGrid
-            columns={columns}
+            columns={visibleColumns}
             rows={page?.rows ?? []}
             firstRowNumber={offset + 1}
             sort={sort}
@@ -306,6 +327,7 @@ export function TableView({ table }: { table: SelectedTable }) {
             onCellEdit={load.status === "ready" ? editCell : undefined}
             expanded={expand}
             onToggleExpand={toggleExpand}
+            onHideColumn={hideColumn}
           />
         )}
       </div>

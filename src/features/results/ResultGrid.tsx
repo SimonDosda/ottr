@@ -3,7 +3,7 @@ import type { ColumnInfo, Filter, ForeignKey, Sort } from "../../bindings";
 import { CellEditor } from "./CellEditor";
 import { ColumnFilterPopover } from "./ColumnFilterPopover";
 import { displayValue } from "./columnTypes";
-import { FunnelIcon, KeyIcon, LinkIcon, SortIcon } from "./icons";
+import { EyeOffIcon, FunnelIcon, KeyIcon, LinkIcon, SortIcon } from "./icons";
 
 export type GridColumn = {
   info: ColumnInfo;
@@ -41,6 +41,7 @@ type Props = {
   onCellEdit?: (rowIndex: number, column: GridColumn, value: string | null) => Promise<void>;
   expanded?: string[][];
   onToggleExpand?: (path: string[]) => void;
+  onHideColumn?: (column: GridColumn) => void;
 };
 
 type CellPosition = { row: number; column: number };
@@ -62,6 +63,7 @@ export function ResultGrid({
   onCellEdit,
   expanded = [],
   onToggleExpand,
+  onHideColumn,
 }: Props) {
   const [openFilter, setOpenFilter] = useState<number | null>(null);
   const [editing, setEditing] = useState<CellPosition | null>(null);
@@ -135,6 +137,11 @@ export function ResultGrid({
                         onClick={() => setOpenFilter((open) => (open === index ? null : index))}
                       >
                         <FunnelIcon active={!!filter} />
+                      </HeaderButton>
+                    )}
+                    {onHideColumn && (
+                      <HeaderButton title="Hide column" onClick={() => onHideColumn(gridColumn)}>
+                        <EyeOffIcon />
                       </HeaderButton>
                     )}
                   </div>
