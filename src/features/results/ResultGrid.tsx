@@ -51,7 +51,14 @@ type Props = {
 
 type CellPosition = { row: number; column: number };
 
-type ColumnDrag = { from: number; over: number; before: boolean };
+type ColumnDrag = {
+  from: number;
+  /** The column the dragged one would land next to, if any. */
+  over: number | null;
+  before: boolean;
+  /** Where the dragged column's ghost is drawn, in viewport pixels. */
+  ghost: { left: number; top: number; width: number; height: number };
+};
 
 const MIN_WIDTH = 60;
 
@@ -108,11 +115,18 @@ export function ResultGrid({
   };
 
   /** A header only starts moving once the mouse has gone a few pixels, so clicks still work. */
-  const startMove = (e: MouseEvent, column: GridColumn) => {
+  const startMove = (e: MouseEvent<HTMLElement>, column: GridColumn) => {
     if (!onMoveColumn || e.button !== 0) return;
     if ((e.target as HTMLElement).closest("button, input, select, textarea, form")) return;
     e.preventDefault();
     const startX = e.clientX;
+    const header = e.currentTarget.getBoundingClientRect();
+    const table = e.currentTarget.closest("table")!.getBoundingClientRect();
+    const ghost = {
+      top: header.top,
+      width: header.width,
+      height: Math.min(table.bottom, window.innerHeight) - header.top,
+    };
     let target: ColumnDrag | null = null;
     trackMouse(
       (move) => {
@@ -120,12 +134,12 @@ export function ResultGrid({
         const th = document
           .elementFromPoint(move.clientX, move.clientY)
           ?.closest<HTMLElement>("th[data-column]");
-        if (!th) return;
-        const rect = th.getBoundingClientRect();
+        const rect = th?.getBoundingClientRect();
         target = {
           from: column.index,
-          over: Number(th.dataset.column),
-          before: move.clientX < rect.left + rect.width / 2,
+          over: th ? Number(th.dataset.column) : (target?.over ?? null),
+          before: rect ? move.clientX < rect.left + rect.width / 2 : (target?.before ?? true),
+          ghost: { ...ghost, left: header.left + move.clientX - startX },
         };
         setDrag(target);
       },
@@ -157,140 +171,162 @@ export function ResultGrid({
         ? "shadow-[inset_2px_0_0_var(--color-brand-500)]"
         : "shadow-[inset_-2px_0_0_var(--color-brand-500)]";
 
+  const dragged = drag && columns.find((c) => c.index === drag.from);
+
   return (
-    <table className="border-separate border-spacing-0 font-mono text-xs">
-      <thead className="sticky top-0 z-10 bg-ink-900">
-        <tr>
-          <th className="border-r border-b border-ink-800 px-2 py-1" />
-          {columns.map((gridColumn) => {
-            const { info: column, index, path, expandedFrom, foreignKeys } = gridColumn;
-            const filter = filters.find((f) => isColumn(f, gridColumn));
-            const sortDirection =
-              sort && isColumn(sort, gridColumn) ? (sort.descending ? "desc" : "asc") : null;
-            return (
-              <th
-                key={index}
-                data-column={index}
-                title={expandedFrom && `Joined through ${path.join(" → ")}`}
-                style={widthStyle(gridColumn)}
-                onMouseDown={(e) => startMove(e, gridColumn)}
-                className={`relative border-r border-b border-ink-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${expandedFrom ? "bg-brand-950/60" : ""} ${onMoveColumn ? "cursor-grab" : ""} ${drag?.from === index ? "opacity-50" : ""} ${dropIndicator(index)}`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1 overflow-hidden">
-                    <div className="flex items-center gap-1 font-sans font-medium text-ink-100">
-                      {!expandedFrom && column.isPrimaryKey && <KeyIcon />}
-                      {expandedFrom && (
-                        <span className="font-normal text-brand-400/70">
-                          {expandedFrom.referencedTable}.
-                        </span>
-                      )}
-                      {column.name}
+    <>
+      {drag && dragged && (
+        <div
+          style={drag.ghost}
+          className="pointer-events-none fixed z-30 rounded-sm border border-brand-500 bg-brand-500/10 shadow-xl"
+        >
+          <div className="truncate bg-ink-900/90 py-1 pr-1 pl-2 text-xs">
+            <div className="truncate font-medium text-ink-100">
+              {dragged.expandedFrom && (
+                <span className="font-normal text-brand-400/70">
+                  {dragged.expandedFrom.referencedTable}.
+                </span>
+              )}
+              {dragged.info.name}
+            </div>
+            <div className="truncate font-mono text-[11px] text-ink-500">{dragged.info.dataType}</div>
+          </div>
+        </div>
+      )}
+      <table className="border-separate border-spacing-0 font-mono text-xs">
+        <thead className="sticky top-0 z-10 bg-ink-900">
+          <tr>
+            <th className="border-r border-b border-ink-800 px-2 py-1" />
+            {columns.map((gridColumn) => {
+              const { info: column, index, path, expandedFrom, foreignKeys } = gridColumn;
+              const filter = filters.find((f) => isColumn(f, gridColumn));
+              const sortDirection =
+                sort && isColumn(sort, gridColumn) ? (sort.descending ? "desc" : "asc") : null;
+              return (
+                <th
+                  key={index}
+                  data-column={index}
+                  title={expandedFrom && `Joined through ${path.join(" → ")}`}
+                  style={widthStyle(gridColumn)}
+                  onMouseDown={(e) => startMove(e, gridColumn)}
+                  className={`relative border-r border-b border-ink-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${expandedFrom ? "bg-brand-950/60" : ""} ${onMoveColumn ? "cursor-grab" : ""} ${drag?.from === index ? "opacity-50" : ""} ${dropIndicator(index)}`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1 overflow-hidden">
+                      <div className="flex items-center gap-1 font-sans font-medium text-ink-100">
+                        {!expandedFrom && column.isPrimaryKey && <KeyIcon />}
+                        {expandedFrom && (
+                          <span className="font-normal text-brand-400/70">
+                            {expandedFrom.referencedTable}.
+                          </span>
+                        )}
+                        {column.name}
+                      </div>
+                      <div className="text-[11px] text-ink-500">{column.dataType}</div>
                     </div>
-                    <div className="text-[11px] text-ink-500">{column.dataType}</div>
+                    <div className="flex items-center">
+                      {onToggleExpand &&
+                        foreignKeys.map((fk) => {
+                          const fkPath = [...path, fk.name];
+                          const isExpanded = expanded.some((p) => samePath(p, fkPath));
+                          return (
+                            <HeaderButton
+                              key={fk.name}
+                              title={`${isExpanded ? "Hide" : "Show"} ${fk.referencedSchema}.${fk.referencedTable} (${fk.name})`}
+                              onClick={() => onToggleExpand(fkPath)}
+                            >
+                              <LinkIcon active={isExpanded} />
+                            </HeaderButton>
+                          );
+                        })}
+                      {onSortChange && (
+                        <HeaderButton
+                          title="Sort"
+                          onClick={() => onSortChange(nextSort(sort, gridColumn))}
+                        >
+                          <SortIcon direction={sortDirection} />
+                        </HeaderButton>
+                      )}
+                      {onFiltersChange && (
+                        <HeaderButton
+                          title={filter ? "Edit filter" : "Filter"}
+                          onClick={() => setOpenFilter((open) => (open === index ? null : index))}
+                        >
+                          <FunnelIcon active={!!filter} />
+                        </HeaderButton>
+                      )}
+                      {onHideColumn && (
+                        <HeaderButton title="Hide column" onClick={() => onHideColumn(gridColumn)}>
+                          <EyeOffIcon />
+                        </HeaderButton>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center">
-                    {onToggleExpand &&
-                      foreignKeys.map((fk) => {
-                        const fkPath = [...path, fk.name];
-                        const isExpanded = expanded.some((p) => samePath(p, fkPath));
-                        return (
-                          <HeaderButton
-                            key={fk.name}
-                            title={`${isExpanded ? "Hide" : "Show"} ${fk.referencedSchema}.${fk.referencedTable} (${fk.name})`}
-                            onClick={() => onToggleExpand(fkPath)}
-                          >
-                            <LinkIcon active={isExpanded} />
-                          </HeaderButton>
-                        );
-                      })}
-                    {onSortChange && (
-                      <HeaderButton
-                        title="Sort"
-                        onClick={() => onSortChange(nextSort(sort, gridColumn))}
-                      >
-                        <SortIcon direction={sortDirection} />
-                      </HeaderButton>
-                    )}
-                    {onFiltersChange && (
-                      <HeaderButton
-                        title={filter ? "Edit filter" : "Filter"}
-                        onClick={() => setOpenFilter((open) => (open === index ? null : index))}
-                      >
-                        <FunnelIcon active={!!filter} />
-                      </HeaderButton>
-                    )}
-                    {onHideColumn && (
-                      <HeaderButton title="Hide column" onClick={() => onHideColumn(gridColumn)}>
-                        <EyeOffIcon />
-                      </HeaderButton>
-                    )}
-                  </div>
-                </div>
-                {onResizeColumn && (
-                  <div
-                    title="Drag to resize, double-click to fit"
-                    onMouseDown={(e) => startResize(e, gridColumn)}
-                    onDoubleClick={() => onResizeColumn(gridColumn, null)}
-                    className="absolute top-0 right-0 z-10 h-full w-1.5 cursor-col-resize hover:bg-brand-500/40"
-                  />
-                )}
-                {openFilter === index && (
-                  <ColumnFilterPopover
-                    column={column}
-                    initial={filter}
-                    onApply={(f) => setColumnFilter(gridColumn, f)}
-                    onClose={() => setOpenFilter(null)}
-                  />
-                )}
-              </th>
-            );
-          })}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row, i) => (
-          <tr key={i} className="hover:bg-ink-900">
-            <td className="border-r border-b border-ink-800/60 px-2 py-1 text-right text-ink-600 select-none">
-              {firstRowNumber + i}
-            </td>
-            {columns.map((column) => {
-              const { info, index: j, expandedFrom, rowKey } = column;
-              const value = row[j];
-              const editable = onCellEdit && rowKey?.every((k) => row[k.index] !== null);
-              return editable && editing?.row === i && editing.column === j ? (
-                <td
-                  key={j}
-                  style={widthStyle(column)}
-                  className="relative border-r border-b border-ink-800/60 px-2 py-1"
-                >
-                  <CellEditor
-                    initial={value}
-                    column={info}
-                    onSave={(next) => onCellEdit(i, column, next)}
-                    onCancel={() => setEditing(null)}
-                  />
-                </td>
-              ) : (
-                <td
-                  key={j}
-                  title={value === null ? undefined : displayValue(value, info)}
-                  style={widthStyle(column)}
-                  onDoubleClick={editable ? () => setEditing({ row: i, column: j }) : undefined}
-                  className={`max-w-xs truncate border-r border-b border-ink-800/60 px-2 py-1 whitespace-nowrap ${expandedFrom ? "bg-brand-950/20" : ""}`}
-                >
-                  {value === null ? (
-                    <span className="text-ink-600 italic">NULL</span>
-                  ) : (
-                    displayValue(value, info)
+                  {onResizeColumn && (
+                    <div
+                      title="Drag to resize, double-click to fit"
+                      onMouseDown={(e) => startResize(e, gridColumn)}
+                      onDoubleClick={() => onResizeColumn(gridColumn, null)}
+                      className="absolute top-0 right-0 z-10 h-full w-1.5 cursor-col-resize hover:bg-brand-500/40"
+                    />
                   )}
-                </td>
+                  {openFilter === index && (
+                    <ColumnFilterPopover
+                      column={column}
+                      initial={filter}
+                      onApply={(f) => setColumnFilter(gridColumn, f)}
+                      onClose={() => setOpenFilter(null)}
+                    />
+                  )}
+                </th>
               );
             })}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i} className="hover:bg-ink-900">
+              <td className="border-r border-b border-ink-800/60 px-2 py-1 text-right text-ink-600 select-none">
+                {firstRowNumber + i}
+              </td>
+              {columns.map((column) => {
+                const { info, index: j, expandedFrom, rowKey } = column;
+                const value = row[j];
+                const editable = onCellEdit && rowKey?.every((k) => row[k.index] !== null);
+                return editable && editing?.row === i && editing.column === j ? (
+                  <td
+                    key={j}
+                    style={widthStyle(column)}
+                    className="relative border-r border-b border-ink-800/60 px-2 py-1"
+                  >
+                    <CellEditor
+                      initial={value}
+                      column={info}
+                      onSave={(next) => onCellEdit(i, column, next)}
+                      onCancel={() => setEditing(null)}
+                    />
+                  </td>
+                ) : (
+                  <td
+                    key={j}
+                    title={value === null ? undefined : displayValue(value, info)}
+                    style={widthStyle(column)}
+                    onDoubleClick={editable ? () => setEditing({ row: i, column: j }) : undefined}
+                    className={`max-w-xs truncate border-r border-b border-ink-800/60 px-2 py-1 whitespace-nowrap ${expandedFrom ? "bg-brand-950/20" : ""}`}
+                  >
+                    {value === null ? (
+                      <span className="text-ink-600 italic">NULL</span>
+                    ) : (
+                      displayValue(value, info)
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 
