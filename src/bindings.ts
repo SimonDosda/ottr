@@ -71,6 +71,24 @@ export type ColumnRef_Serialize = {
 	path: string[],
 };
 
+export type ColumnWidth = ColumnWidth_Serialize | ColumnWidth_Deserialize;
+
+export type ColumnWidth_Deserialize = {
+	column: string,
+	/**  Path of the expansion the column comes from, empty for the table's own columns. */
+	path?: string[],
+	/**  In pixels. */
+	width: number,
+};
+
+export type ColumnWidth_Serialize = {
+	column: string,
+	/**  Path of the expansion the column comes from, empty for the table's own columns. */
+	path: string[],
+	/**  In pixels. */
+	width: number,
+};
+
 export type ConnectionColor = "blue" | "teal" | "green" | "yellow" | "orange" | "red" | "pink" | "purple" | "gray";
 
 export type ConnectionProfile = ConnectionProfile_Serialize | ConnectionProfile_Deserialize;
@@ -192,10 +210,10 @@ export type QueryPage_Serialize = {
 	hasMore: boolean,
 };
 
-/**  A table with its filters, sort, expanded foreign keys, hidden columns and SQL, saved under a name. */
+/**  A table with its filters, sort, expanded foreign keys, column layout and SQL, saved under a name. */
 export type SavedView = SavedView_Serialize | SavedView_Deserialize;
 
-/**  A table with its filters, sort, expanded foreign keys, hidden columns and SQL, saved under a name. */
+/**  A table with its filters, sort, expanded foreign keys, column layout and SQL, saved under a name. */
 export type SavedView_Deserialize = {
 	id: string,
 	connectionId: string,
@@ -206,11 +224,14 @@ export type SavedView_Deserialize = {
 	sort?: Sort_Deserialize | null,
 	expand: string[][],
 	hidden?: ColumnRef_Deserialize[],
+	/**  Columns in the order they were arranged. Columns missing from it keep their place. */
+	order?: ColumnRef_Deserialize[],
+	widths?: ColumnWidth_Deserialize[],
 	/**  A query that replaces the one built from the filters, sort and expansions. */
 	sql?: string | null,
 };
 
-/**  A table with its filters, sort, expanded foreign keys, hidden columns and SQL, saved under a name. */
+/**  A table with its filters, sort, expanded foreign keys, column layout and SQL, saved under a name. */
 export type SavedView_Serialize = {
 	id: string,
 	connectionId: string,
@@ -221,6 +242,9 @@ export type SavedView_Serialize = {
 	sort: Sort_Serialize | null,
 	expand: string[][],
 	hidden: ColumnRef_Serialize[],
+	/**  Columns in the order they were arranged. Columns missing from it keep their place. */
+	order: ColumnRef_Serialize[],
+	widths: ColumnWidth_Serialize[],
 	/**  A query that replaces the one built from the filters, sort and expansions. */
 	sql: string | null,
 };

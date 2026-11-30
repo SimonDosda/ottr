@@ -6,7 +6,7 @@ use crate::error::AppResult;
 use crate::pg::browse::{Filter, Sort};
 use crate::storage::json_list::JsonList;
 
-/// A table with its filters, sort, expanded foreign keys, hidden columns and SQL, saved under a name.
+/// A table with its filters, sort, expanded foreign keys, column layout and SQL, saved under a name.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedView {
@@ -20,6 +20,11 @@ pub struct SavedView {
     pub expand: Vec<Vec<String>>,
     #[serde(default)]
     pub hidden: Vec<ColumnRef>,
+    /// Columns in the order they were arranged. Columns missing from it keep their place.
+    #[serde(default)]
+    pub order: Vec<ColumnRef>,
+    #[serde(default)]
+    pub widths: Vec<ColumnWidth>,
     /// A query that replaces the one built from the filters, sort and expansions.
     #[serde(default)]
     pub sql: Option<String>,
@@ -31,6 +36,16 @@ pub struct ColumnRef {
     /// Path of the expansion the column comes from, empty for the table's own columns.
     #[serde(default)]
     pub path: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+pub struct ColumnWidth {
+    pub column: String,
+    /// Path of the expansion the column comes from, empty for the table's own columns.
+    #[serde(default)]
+    pub path: Vec<String>,
+    /// In pixels.
+    pub width: u32,
 }
 
 pub struct ViewStore(JsonList<SavedView>);

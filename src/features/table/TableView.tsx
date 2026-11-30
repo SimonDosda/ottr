@@ -3,6 +3,7 @@ import {
   commands,
   type ColumnInfo,
   type ColumnRef,
+  type ColumnWidth,
   type Filter,
   type ForeignKey,
   type Sort,
@@ -16,6 +17,7 @@ import {
   startsWith,
   type GridColumn,
 } from "../results/ResultGrid";
+import { arrange, moveColumn } from "./columnLayout";
 import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
 import { SqlPanel } from "./SqlPanel";
@@ -105,6 +107,8 @@ export function TableView({ table }: { table: SelectedTable }) {
   const [filters, setFilters] = useState<Filter[]>(table.view?.filters ?? []);
   const [expand, setExpand] = useState<string[][]>(table.view?.expand ?? []);
   const [hidden, setHidden] = useState<ColumnRef[]>(table.view?.hidden ?? []);
+  const [order, setOrder] = useState<ColumnRef[]>(table.view?.order ?? []);
+  const [widths, setWidths] = useState<ColumnWidth[]>(table.view?.widths ?? []);
   const [sql, setSql] = useState<string | null>(table.view?.sql ?? null);
   const [showingSql, setShowingSql] = useState(!!table.view?.sql);
   const [savingView, setSavingView] = useState(false);
@@ -161,12 +165,14 @@ export function TableView({ table }: { table: SelectedTable }) {
       sort,
       expand,
       hidden,
+      order,
+      widths,
       sql,
     });
 
   /**
    * Collapsing an expansion also collapses the ones inside it, and drops their sort, filters and
-   * hidden columns.
+   * column layout.
    */
   const toggleExpand = (path: string[]) => {
     if (!expand.some((p) => samePath(p, path))) {
@@ -178,6 +184,8 @@ export function TableView({ table }: { table: SelectedTable }) {
     if (sort && inside(sort)) changeSort(null);
     if (filters.some(inside)) changeFilters(filters.filter((f) => !inside(f)));
     setHidden(hidden.filter((h) => !inside(h)));
+    setOrder(order.filter((o) => !inside(o)));
+    setWidths(widths.filter((w) => !inside(w)));
   };
 
   const hideColumn = (column: GridColumn) =>
@@ -194,7 +202,20 @@ export function TableView({ table }: { table: SelectedTable }) {
     setShowingHidden(false);
   };
 
-  const visibleColumns = columns.filter((c) => !hidden.some((h) => isColumn(h, c)));
+  const arranged = arrange(columns, order);
+
+  const visibleColumns = arranged
+    .filter((c) => !hidden.some((h) => isColumn(h, c)))
+    .map((c) => ({ ...c, width: widths.find((w) => isColumn(w, c))?.width }));
+
+  const changeOrder = (column: GridColumn, target: GridColumn, before: boolean) =>
+    setOrder(moveColumn(arranged, column, target, before));
+
+  const resizeColumn = (column: GridColumn, width: number | null) =>
+    setWidths([
+      ...widths.filter((w) => !isColumn(w, column)),
+      ...(width === null ? [] : [{ column: column.info.name, path: column.path, width }]),
+    ]);
 
   const columnLabel = (target: { column: string; path?: string[] }) => {
     const fk = columns.find((c) => isColumn(target, c))?.expandedFrom;
@@ -393,6 +414,8 @@ export function TableView({ table }: { table: SelectedTable }) {
             expanded={expand}
             onToggleExpand={sql === null ? toggleExpand : undefined}
             onHideColumn={hideColumn}
+            onMoveColumn={changeOrder}
+            onResizeColumn={resizeColumn}
           />
         )}
       </div>

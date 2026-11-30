@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { ColumnInfo, Filter, ForeignKey, Sort } from "../../bindings";
 import { CellEditor } from "./CellEditor";
 import { ColumnFilterPopover } from "./ColumnFilterPopover";
@@ -16,6 +16,8 @@ export type GridColumn = {
   foreignKeys: ForeignKey[];
   /** Primary key of the row the value belongs to, as positions in each row. Missing when it can't be edited. */
   rowKey?: { column: string; index: number }[];
+  /** In pixels. Missing when the column sizes to its content. */
+  width?: number;
 };
 
 export function startsWith(path: string[], prefix: string[]) {
@@ -42,9 +44,32 @@ type Props = {
   expanded?: string[][];
   onToggleExpand?: (path: string[]) => void;
   onHideColumn?: (column: GridColumn) => void;
+  onMoveColumn?: (column: GridColumn, target: GridColumn, before: boolean) => void;
+  /** `null` goes back to sizing the column to its content. */
+  onResizeColumn?: (column: GridColumn, width: number | null) => void;
 };
 
 type CellPosition = { row: number; column: number };
+
+type ColumnDrag = { from: number; over: number; before: boolean };
+
+const MIN_WIDTH = 60;
+
+function widthStyle(column: GridColumn): CSSProperties | undefined {
+  const { width } = column;
+  return width === undefined ? undefined : { width, minWidth: width, maxWidth: width };
+}
+
+/** Follows the mouse until the button is released, so a drag keeps working outside the header. */
+function trackMouse(onMove: (e: globalThis.MouseEvent) => void, onUp: () => void) {
+  const up = () => {
+    document.removeEventListener("mousemove", onMove);
+    document.removeEventListener("mouseup", up);
+    onUp();
+  };
+  document.addEventListener("mousemove", onMove);
+  document.addEventListener("mouseup", up);
+}
 
 function nextSort(current: Sort | null | undefined, column: GridColumn): Sort | null {
   const target = { column: column.info.name, path: column.path };
@@ -64,9 +89,12 @@ export function ResultGrid({
   expanded = [],
   onToggleExpand,
   onHideColumn,
+  onMoveColumn,
+  onResizeColumn,
 }: Props) {
   const [openFilter, setOpenFilter] = useState<number | null>(null);
   const [editing, setEditing] = useState<CellPosition | null>(null);
+  const [drag, setDrag] = useState<ColumnDrag | null>(null);
 
   const canEdit = !!onCellEdit;
   useEffect(() => setEditing(null), [rows, canEdit]);
@@ -78,6 +106,56 @@ export function ResultGrid({
     ]);
     setOpenFilter(null);
   };
+
+  /** A header only starts moving once the mouse has gone a few pixels, so clicks still work. */
+  const startMove = (e: MouseEvent, column: GridColumn) => {
+    if (!onMoveColumn || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("button, input, select, textarea, form")) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    let target: ColumnDrag | null = null;
+    trackMouse(
+      (move) => {
+        if (!target && Math.abs(move.clientX - startX) < 4) return;
+        const th = document
+          .elementFromPoint(move.clientX, move.clientY)
+          ?.closest<HTMLElement>("th[data-column]");
+        if (!th) return;
+        const rect = th.getBoundingClientRect();
+        target = {
+          from: column.index,
+          over: Number(th.dataset.column),
+          before: move.clientX < rect.left + rect.width / 2,
+        };
+        setDrag(target);
+      },
+      () => {
+        setDrag(null);
+        const to = target && columns.find((c) => c.index === target!.over);
+        if (to && to !== column) onMoveColumn(column, to, target!.before);
+      },
+    );
+  };
+
+  const startResize = (e: MouseEvent<HTMLElement>, column: GridColumn) => {
+    if (!onResizeColumn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startWidth = e.currentTarget.parentElement!.offsetWidth;
+    trackMouse(
+      (move) =>
+        onResizeColumn(column, Math.max(MIN_WIDTH, Math.round(startWidth + move.clientX - startX))),
+      () => {},
+    );
+  };
+
+  const dropIndicator = (index: number) =>
+    drag?.over !== index || drag.from === index
+      ? ""
+      : drag.before
+        ? "shadow-[inset_2px_0_0_var(--color-brand-500)]"
+        : "shadow-[inset_-2px_0_0_var(--color-brand-500)]";
 
   return (
     <table className="border-separate border-spacing-0 font-mono text-xs">
@@ -92,11 +170,14 @@ export function ResultGrid({
             return (
               <th
                 key={index}
+                data-column={index}
                 title={expandedFrom && `Joined through ${path.join(" → ")}`}
-                className={`relative border-r border-b border-ink-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${expandedFrom ? "bg-brand-950/60" : ""}`}
+                style={widthStyle(gridColumn)}
+                onMouseDown={(e) => startMove(e, gridColumn)}
+                className={`relative border-r border-b border-ink-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${expandedFrom ? "bg-brand-950/60" : ""} ${onMoveColumn ? "cursor-grab" : ""} ${drag?.from === index ? "opacity-50" : ""} ${dropIndicator(index)}`}
               >
                 <div className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 overflow-hidden">
                     <div className="flex items-center gap-1 font-sans font-medium text-ink-100">
                       {!expandedFrom && column.isPrimaryKey && <KeyIcon />}
                       {expandedFrom && (
@@ -146,6 +227,14 @@ export function ResultGrid({
                     )}
                   </div>
                 </div>
+                {onResizeColumn && (
+                  <div
+                    title="Drag to resize, double-click to fit"
+                    onMouseDown={(e) => startResize(e, gridColumn)}
+                    onDoubleClick={() => onResizeColumn(gridColumn, null)}
+                    className="absolute top-0 right-0 z-10 h-full w-1.5 cursor-col-resize hover:bg-brand-500/40"
+                  />
+                )}
                 {openFilter === index && (
                   <ColumnFilterPopover
                     column={column}
@@ -170,7 +259,11 @@ export function ResultGrid({
               const value = row[j];
               const editable = onCellEdit && rowKey?.every((k) => row[k.index] !== null);
               return editable && editing?.row === i && editing.column === j ? (
-                <td key={j} className="relative border-r border-b border-ink-800/60 px-2 py-1">
+                <td
+                  key={j}
+                  style={widthStyle(column)}
+                  className="relative border-r border-b border-ink-800/60 px-2 py-1"
+                >
                   <CellEditor
                     initial={value}
                     column={info}
@@ -182,6 +275,7 @@ export function ResultGrid({
                 <td
                   key={j}
                   title={value === null ? undefined : displayValue(value, info)}
+                  style={widthStyle(column)}
                   onDoubleClick={editable ? () => setEditing({ row: i, column: j }) : undefined}
                   className={`max-w-xs truncate border-r border-b border-ink-800/60 px-2 py-1 whitespace-nowrap ${expandedFrom ? "bg-brand-950/20" : ""}`}
                 >
