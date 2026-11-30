@@ -12,7 +12,7 @@ import type { FilterOperator } from "../../bindings";
 
 export type ColumnFilter = { operator: FilterOperator; value: string };
 
-const RESERVED = new Set(
+export const RESERVED = new Set(
   `all analyse analyze and any array as asc asymmetric authorization binary both case cast check
   collate collation column concurrently constraint create cross current_catalog current_date
   current_role current_schema current_time current_timestamp current_user default deferrable desc
@@ -29,7 +29,7 @@ export const quoteIdent = (name: string) =>
 
 const quoteLiteral = (value: string) => `'${value.replace(/'/g, "''")}'`;
 
-type Token = { name: string; from: number; to: number; word: string | null };
+export type Token = { name: string; from: number; to: number; word: string | null };
 
 type Item = {
   from: number;
@@ -44,14 +44,18 @@ type Item = {
   castOperand: string;
 };
 
-type Span = { from: number; to: number };
+export type Span = { from: number; to: number };
 
-type Query = {
+export type Query = {
   text: string;
   items: Item[];
   /** The text between consecutive items. */
   separators: string[];
   list: Span;
+  /** The FROM clause's tokens, after the FROM keyword. */
+  fromTokens: Token[];
+  /** From the WHERE keyword to the end of its condition. */
+  whereClause: Span | null;
   where: Span | null;
   /** A top-level OR: the condition is kept whole, and parenthesized before adding to it. */
   whereHasOr: boolean;
@@ -72,7 +76,7 @@ type Query = {
   multiSource: boolean;
 };
 
-type Column = {
+export type Column = {
   item: number;
   expr: string;
   operand: string;
@@ -106,7 +110,7 @@ function tokenize(text: string): Token[] {
   return tokens;
 }
 
-function parse(text: string): Query | null {
+export function parse(text: string): Query | null {
   const tokens = tokenize(text);
   const start = tokens.findIndex((t) => t.word === "select");
   if (start < 0) return null;
@@ -117,6 +121,8 @@ function parse(text: string): Query | null {
     items: [],
     separators: [],
     list: { from: 0, to: 0 },
+    fromTokens: [],
+    whereClause: null,
     where: null,
     whereHasOr: false,
     conjuncts: [],
@@ -167,6 +173,7 @@ function parse(text: string): Query | null {
     }
     if (word === "from" || word === "into") {
       const next = clauseEnd(i + 1, afterFrom);
+      if (word === "from") query.fromTokens = tokens.slice(i + 1, next);
       for (let k = i + 1; k < next; k++)
         if (tokens[k].word === "join" || isComma(tokens[k])) query.multiSource = true;
       i = next;
@@ -175,6 +182,7 @@ function parse(text: string): Query | null {
       if (next > i + 1) {
         const condition = tokens.slice(i + 1, next);
         query.where = { from: condition[0].from, to: condition[condition.length - 1].to };
+        query.whereClause = { from: tokens[i].from, to: query.where.to };
         query.whereHasOr = condition.some((t) => t.word === "or");
         query.conjuncts = query.whereHasOr ? [query.where] : splitConjuncts(condition);
       }
@@ -214,10 +222,13 @@ function groups(tokens: Token[], isSeparator: (t: Token) => boolean): Token[][] 
   return result.filter((group) => group.length > 0);
 }
 
-const span = (group: Token[]): Span => ({ from: group[0].from, to: group[group.length - 1].to });
+export const span = (group: Token[]): Span => ({
+  from: group[0].from,
+  to: group[group.length - 1].to,
+});
 
 /** Splits a condition on its top-level ANDs, leaving those of BETWEEN … AND … alone. */
-function splitConjuncts(tokens: Token[]): Span[] {
+export function splitConjuncts(tokens: Token[]): Span[] {
   let inBetween = false;
   const isAnd = (t: Token) => {
     if (t.word === "between") inBetween = true;
@@ -278,7 +289,7 @@ function readItem(text: string, tokens: Token[]): Item {
   return { from, to, ...operands(tokens), alias: null, star: star ? star[1] : null };
 }
 
-function columnsOf(query: Query, names: string[]): Column[] | null {
+export function columnsOf(query: Query, names: string[]): Column[] | null {
   const stars = query.items.filter((item) => item.star !== null);
   if (stars.length > 1) return null;
   const starWidth = names.length - (query.items.length - stars.length);
@@ -305,18 +316,18 @@ function wrap(text: string) {
   return `SELECT *\nFROM (\n${body}\n) AS q`;
 }
 
-const splice = (text: string, from: number, to: number, insert: string) =>
+export const splice = (text: string, from: number, to: number, insert: string) =>
   text.slice(0, from) + insert + text.slice(to);
 
-type Purpose = "columns" | "filter" | "sort";
+type Purpose = "columns" | "filter" | "sort" | "join";
 
 /** The query, wrapped first when the edit cannot go into it as written. */
-function prepare(text: string, names: string[], purpose: Purpose) {
+export function prepare(text: string, names: string[], purpose: Purpose) {
   let query = parse(text);
   const wrapFirst =
     !query ||
     query.compound ||
-    (purpose === "filter" && query.aggregated) ||
+    ((purpose === "filter" || purpose === "join") && query.aggregated) ||
     (purpose === "columns" && query.ordinals);
   if (wrapFirst) query = parse(wrap(text));
   let columns = query && columnsOf(query, names);
@@ -330,8 +341,8 @@ function prepare(text: string, names: string[], purpose: Purpose) {
 }
 
 /** The query with its `*` spelled out, so each column has an item of its own. */
-function explicitColumns(text: string, names: string[]) {
-  const { query, columns } = prepare(text, names, "columns");
+export function explicitColumns(text: string, names: string[], purpose: Purpose = "columns") {
+  const { query, columns } = prepare(text, names, purpose);
   const star = query.items.findIndex((item) => item.star !== null);
   if (star < 0) return { query, columns };
   const separator = query.separators[0] ?? ", ";
@@ -341,12 +352,14 @@ function explicitColumns(text: string, names: string[]) {
   return { query: next, columns: columnsOf(next, names)! };
 }
 
-function rebuildList(query: Query, texts: string[]) {
+/** The SELECT list with these items, reusing the separators between the current ones. */
+export function listText(query: Query, texts: string[]) {
   const separator = query.separators[0] ?? ", ";
-  const joined = texts
-    .map((t, i) => (i === 0 ? t : (query.separators[i - 1] ?? separator) + t))
-    .join("");
-  return splice(query.text, query.list.from, query.list.to, joined);
+  return texts.map((t, i) => (i === 0 ? t : (query.separators[i - 1] ?? separator) + t)).join("");
+}
+
+function rebuildList(query: Query, texts: string[]) {
+  return splice(query.text, query.list.from, query.list.to, listText(query, texts));
 }
 
 /** Moves column `from` so it ends up at position `to`. */
@@ -379,7 +392,7 @@ export function addColumn(text: string, names: string[], expr: string): string {
   return splice(query.text, query.list.to, query.list.to, separator + expr);
 }
 
-const normalize = (sql: string) => sql.replace(/\s+/g, " ").trim().toLowerCase();
+export const normalize = (sql: string) => sql.replace(/\s+/g, " ").trim().toLowerCase();
 
 function orderItemKey(text: string) {
   const match = /^(.*?)(?:\s+(asc|desc))?(?:\s+nulls\s+(?:first|last))?$/is.exec(text.trim())!;

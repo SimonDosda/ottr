@@ -23,6 +23,7 @@ import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
 import { SqlPanel } from "./SqlPanel";
 import * as sqlEdits from "./sqlEdits";
+import { addJoin, joinedKeys, removeJoin, type TableColumns } from "./sqlJoins";
 
 const PAGE_SIZE = 50;
 
@@ -120,6 +121,8 @@ export function TableView({ table }: { table: SelectedTable }) {
   const [savingView, setSavingView] = useState(false);
   const [showingHidden, setShowingHidden] = useState(false);
   const saveView = useExplorer((s) => s.saveView);
+  const columnCache = useExplorer((s) => s.columns[table.connectionId]);
+  const loadColumns = useExplorer((s) => s.loadColumns);
   const [columns, setColumns] = useState<GridColumn[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState<Load>({ status: "loading", page: null });
@@ -200,6 +203,10 @@ export function TableView({ table }: { table: SelectedTable }) {
    * column layout.
    */
   const toggleExpand = (path: string[]) => {
+    if (custom && path.length === 1 && !sqlExpand.some((p) => samePath(p, path))) {
+      void toggleJoin(path[0]);
+      return;
+    }
     if (!joined.some((p) => samePath(p, path))) {
       setJoined([...joined, path]);
       return;
@@ -278,6 +285,26 @@ export function TableView({ table }: { table: SelectedTable }) {
         }, text),
       { isLive },
     );
+  };
+
+  const sqlJoins =
+    sql !== null && page ? joinedKeys(sql, names, page.foreignKeys).map((name) => [name]) : [];
+
+  /** Expanding a foreign key of custom SQL joins its table in the SQL; collapsing removes it. */
+  const toggleJoin = async (name: string) => {
+    const key = page?.foreignKeys.find((fk) => fk.name === name);
+    if (!key) return;
+    if (sqlJoins.some(([joinedName]) => joinedName === name)) {
+      editSql((text) => removeJoin(text, names, key), { changesColumns: true });
+      return;
+    }
+    if (!columnCache) await loadColumns(table.connectionId);
+    const cache = useExplorer.getState().columns[table.connectionId] ?? [];
+    const tableColumns: TableColumns = (schema, name) => {
+      const found = cache.filter((c) => c.schema === schema && c.table === name);
+      return found.length > 0 ? found.map((c) => c.name) : undefined;
+    };
+    editSql((text) => addJoin(text, names, key, tableColumns), { changesColumns: true });
   };
 
   const currentSort = custom ? sqlSort : sort;
@@ -588,7 +615,7 @@ export function TableView({ table }: { table: SelectedTable }) {
             onFiltersChange={filterBy}
             canSortAndFilter={custom ? isOwnColumn : undefined}
             onCellEdit={sql === null && load.status === "ready" ? editCell : undefined}
-            expanded={joined}
+            expanded={custom ? [...sqlExpand, ...sqlJoins] : expand}
             onToggleExpand={toggleExpand}
             onHideColumn={hideColumn}
             onMoveColumn={changeOrder}
