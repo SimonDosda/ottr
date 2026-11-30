@@ -18,6 +18,7 @@ import {
 } from "../results/ResultGrid";
 import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
+import { SqlPanel } from "./SqlPanel";
 
 const PAGE_SIZE = 50;
 
@@ -104,6 +105,8 @@ export function TableView({ table }: { table: SelectedTable }) {
   const [filters, setFilters] = useState<Filter[]>(table.view?.filters ?? []);
   const [expand, setExpand] = useState<string[][]>(table.view?.expand ?? []);
   const [hidden, setHidden] = useState<ColumnRef[]>(table.view?.hidden ?? []);
+  const [sql, setSql] = useState<string | null>(table.view?.sql ?? null);
+  const [showingSql, setShowingSql] = useState(!!table.view?.sql);
   const [savingView, setSavingView] = useState(false);
   const [showingHidden, setShowingHidden] = useState(false);
   const saveView = useExplorer((s) => s.saveView);
@@ -114,14 +117,18 @@ export function TableView({ table }: { table: SelectedTable }) {
   useEffect(() => {
     let stale = false;
     setLoad((prev) => ({ status: "loading", page: prev.status === "error" ? null : prev.page }));
-    commands
-      .fetchTablePage(table.connectionId, table.schema, table.name, {
-        filters,
-        sort,
-        expand,
-        offset,
-        limit: PAGE_SIZE,
-      })
+    const request: Promise<TablePage> = sql
+      ? commands
+          .runQuery(table.connectionId, sql, offset, PAGE_SIZE)
+          .then((result) => ({ ...result, foreignKeys: [], expansions: [], sql }))
+      : commands.fetchTablePage(table.connectionId, table.schema, table.name, {
+          filters,
+          sort,
+          expand,
+          offset,
+          limit: PAGE_SIZE,
+        });
+    request
       .then((page) => {
         if (stale) return;
         setLoad({ status: "ready", page });
@@ -131,7 +138,7 @@ export function TableView({ table }: { table: SelectedTable }) {
     return () => {
       stale = true;
     };
-  }, [table, filters, sort, expand, offset, reloadKey]);
+  }, [table, filters, sort, expand, sql, offset, reloadKey]);
 
   const changeSort = (next: Sort | null) => {
     setSort(next);
@@ -154,6 +161,7 @@ export function TableView({ table }: { table: SelectedTable }) {
       sort,
       expand,
       hidden,
+      sql,
     });
 
   /**
@@ -195,6 +203,24 @@ export function TableView({ table }: { table: SelectedTable }) {
 
   const page = load.status === "error" ? null : load.page;
   const rowCount = page?.rows.length ?? 0;
+
+  /** Running the generated query unchanged keeps the column tools, it only reloads. */
+  const runSql = (text: string) => {
+    if (sql === null && text.trim() === page?.sql.trim()) {
+      setReloadKey((k) => k + 1);
+      return;
+    }
+    setSql(text);
+    setOffset(0);
+    setReloadKey((k) => k + 1);
+  };
+
+  const resetSql = () => {
+    setSql(null);
+    setOffset(0);
+  };
+
+  const panelSql = sql ?? page?.sql;
 
   /**
    * Every copy of the edited row on the page is updated: the same referenced row often appears
@@ -260,7 +286,16 @@ export function TableView({ table }: { table: SelectedTable }) {
             </>
           )}
         </h1>
-        {sort && (
+        {sql !== null && (
+          <button
+            onClick={resetSql}
+            title="Reset to the generated SQL"
+            className="shrink-0 rounded bg-brand-950 px-2 py-0.5 text-xs text-brand-300 hover:bg-brand-900"
+          >
+            Custom SQL ×
+          </button>
+        )}
+        {sql === null && sort && (
           <button
             onClick={() => changeSort(null)}
             title="Clear sort"
@@ -269,7 +304,7 @@ export function TableView({ table }: { table: SelectedTable }) {
             Sorted by {columnLabel(sort)} {sort.descending ? "↓" : "↑"} ×
           </button>
         )}
-        {filters.length > 0 && (
+        {sql === null && filters.length > 0 && (
           <button
             onClick={() => changeFilters([])}
             title={filters.map(columnLabel).join(", ")}
@@ -319,6 +354,9 @@ export function TableView({ table }: { table: SelectedTable }) {
         <ToolbarButton onClick={() => setReloadKey((k) => k + 1)} disabled={load.status === "loading"}>
           ↻
         </ToolbarButton>
+        <ToolbarButton onClick={() => setShowingSql((open) => !open)}>
+          {showingSql ? "Hide SQL" : "SQL"}
+        </ToolbarButton>
         <div className="relative" onMouseDown={(e) => e.stopPropagation()}>
           <ToolbarButton onClick={() => setSavingView((open) => !open)}>
             {table.view ? "Save view…" : "Save as view…"}
@@ -333,6 +371,10 @@ export function TableView({ table }: { table: SelectedTable }) {
         </div>
       </header>
 
+      {showingSql && panelSql !== undefined && (
+        <SqlPanel sql={panelSql} isCustom={sql !== null} onRun={runSql} onReset={resetSql} />
+      )}
+
       {load.status === "error" && (
         <p className="mx-4 mt-3 rounded bg-danger-950 px-3 py-2 text-xs text-danger-300">{load.error}</p>
       )}
@@ -343,13 +385,13 @@ export function TableView({ table }: { table: SelectedTable }) {
             columns={visibleColumns}
             rows={page?.rows ?? []}
             firstRowNumber={offset + 1}
-            sort={sort}
-            onSortChange={changeSort}
-            filters={filters}
-            onFiltersChange={changeFilters}
-            onCellEdit={load.status === "ready" ? editCell : undefined}
+            sort={sql === null ? sort : null}
+            onSortChange={sql === null ? changeSort : undefined}
+            filters={sql === null ? filters : []}
+            onFiltersChange={sql === null ? changeFilters : undefined}
+            onCellEdit={sql === null && load.status === "ready" ? editCell : undefined}
             expanded={expand}
-            onToggleExpand={toggleExpand}
+            onToggleExpand={sql === null ? toggleExpand : undefined}
             onHideColumn={hideColumn}
           />
         )}

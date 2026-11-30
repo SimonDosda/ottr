@@ -23,6 +23,7 @@ pub fn run() {
         commands::explorer::list_tables,
         commands::explorer::fetch_table_page,
         commands::explorer::update_cell,
+        commands::explorer::run_query,
         commands::views::list_views,
         commands::views::save_view,
         commands::views::delete_view,

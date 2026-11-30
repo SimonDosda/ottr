@@ -6,7 +6,7 @@ use crate::error::AppResult;
 use crate::pg::browse::{Filter, Sort};
 use crate::storage::json_list::JsonList;
 
-/// A table with its filters, sort, expanded foreign keys and hidden columns, saved under a name.
+/// A table with its filters, sort, expanded foreign keys, hidden columns and SQL, saved under a name.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedView {
@@ -20,6 +20,9 @@ pub struct SavedView {
     pub expand: Vec<Vec<String>>,
     #[serde(default)]
     pub hidden: Vec<ColumnRef>,
+    /// A query that replaces the one built from the filters, sort and expansions.
+    #[serde(default)]
+    pub sql: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]

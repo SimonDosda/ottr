@@ -14,6 +14,8 @@ pub struct TablePage {
     /// The table's own values, followed by each expansion's values in order.
     pub rows: Vec<TextRow>,
     pub has_more: bool,
+    /// The query the page comes from, without paging.
+    pub sql: String,
 }
 
 /// Columns of the row a foreign key references, joined into the page.
@@ -148,7 +150,7 @@ pub async fn fetch_page(
     let where_clause = if conditions.is_empty() {
         String::new()
     } else {
-        format!(" WHERE {}", conditions.join(" AND "))
+        format!("\nWHERE {}", conditions.join("\n  AND "))
     };
 
     let sort_column = match &request.sort {
@@ -170,27 +172,29 @@ pub async fn fetch_page(
     let order_clause = if order_by.is_empty() {
         String::new()
     } else {
-        format!(" ORDER BY {}", order_by.join(", "))
+        format!("\nORDER BY {}", order_by.join(", "))
     };
 
     let sql = format!(
-        "SELECT {} FROM {}.{} AS {BASE}{}{}{} LIMIT {} OFFSET {}",
+        "SELECT {}\nFROM {}.{} AS {BASE}{}{}{}",
         selects.join(", "),
         quote_ident(schema),
         quote_ident(table),
         joins,
         where_clause,
         order_clause,
-        request.limit + 1,
-        request.offset
     );
 
-    let mut rows = text_rows(client, &sql).await?;
+    let mut rows = text_rows(
+        client,
+        &format!("{sql}\nLIMIT {} OFFSET {}", request.limit + 1, request.offset),
+    )
+    .await?;
 
     let has_more = rows.len() > request.limit as usize;
     rows.truncate(request.limit as usize);
 
-    Ok(TablePage { columns, foreign_keys, expansions, rows, has_more })
+    Ok(TablePage { columns, foreign_keys, expansions, rows, has_more, sql })
 }
 
 fn expansion_alias(index: usize) -> String {
@@ -212,7 +216,7 @@ fn expansion_join(from: &str, alias: &str, foreign_key: &ForeignKey) -> String {
         .collect::<Vec<_>>()
         .join(" AND ");
     format!(
-        " LEFT JOIN {}.{} AS {alias} ON {on}",
+        "\nLEFT JOIN {}.{} AS {alias} ON {on}",
         quote_ident(&foreign_key.referenced_schema),
         quote_ident(&foreign_key.referenced_table),
     )
@@ -286,7 +290,7 @@ mod tests {
         };
         assert_eq!(
             expansion_join("e0", "e1", &foreign_key),
-            r#" LEFT JOIN "s"."r" AS e1 ON e0."a" = e1."x" AND e0."b" = e1."y""#
+            concat!("\n", r#"LEFT JOIN "s"."r" AS e1 ON e0."a" = e1."x" AND e0."b" = e1."y""#)
         );
     }
 }

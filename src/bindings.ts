@@ -16,6 +16,7 @@ export const commands = {
 	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
 	fetchTablePage: (connectionId: string, schema: string, table: string, request: PageRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TablePage_Serialize>("fetch_table_page", { connectionId, schema, table, request }, options),
 	updateCell: (connectionId: string, schema: string, table: string, update: CellUpdate_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("update_cell", { connectionId, schema, table, update }, options),
+	runQuery: (connectionId: string, sql: string, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<QueryPage_Serialize>("run_query", { connectionId, sql, offset, limit }, options),
 	listViews: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedView_Serialize[]>("list_views", { connectionId }, options),
 	saveView: (view: SavedView_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_view", { view }, options),
 	deleteView: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_view", { id }, options),
@@ -177,10 +178,24 @@ export type PageRequest_Serialize = {
 	limit: number,
 };
 
-/**  A table with its filters, sort, expanded foreign keys and hidden columns, saved under a name. */
+export type QueryPage = QueryPage_Serialize | QueryPage_Deserialize;
+
+export type QueryPage_Deserialize = {
+	columns: ColumnInfo_Deserialize[],
+	rows: ((string | null)[])[],
+	hasMore: boolean,
+};
+
+export type QueryPage_Serialize = {
+	columns: ColumnInfo_Serialize[],
+	rows: ((string | null)[])[],
+	hasMore: boolean,
+};
+
+/**  A table with its filters, sort, expanded foreign keys, hidden columns and SQL, saved under a name. */
 export type SavedView = SavedView_Serialize | SavedView_Deserialize;
 
-/**  A table with its filters, sort, expanded foreign keys and hidden columns, saved under a name. */
+/**  A table with its filters, sort, expanded foreign keys, hidden columns and SQL, saved under a name. */
 export type SavedView_Deserialize = {
 	id: string,
 	connectionId: string,
@@ -191,9 +206,11 @@ export type SavedView_Deserialize = {
 	sort?: Sort_Deserialize | null,
 	expand: string[][],
 	hidden?: ColumnRef_Deserialize[],
+	/**  A query that replaces the one built from the filters, sort and expansions. */
+	sql?: string | null,
 };
 
-/**  A table with its filters, sort, expanded foreign keys and hidden columns, saved under a name. */
+/**  A table with its filters, sort, expanded foreign keys, hidden columns and SQL, saved under a name. */
 export type SavedView_Serialize = {
 	id: string,
 	connectionId: string,
@@ -204,6 +221,8 @@ export type SavedView_Serialize = {
 	sort: Sort_Serialize | null,
 	expand: string[][],
 	hidden: ColumnRef_Serialize[],
+	/**  A query that replaces the one built from the filters, sort and expansions. */
+	sql: string | null,
 };
 
 export type Sort = Sort_Serialize | Sort_Deserialize;
@@ -241,6 +260,8 @@ export type TablePage_Deserialize = {
 	/**  The table's own values, followed by each expansion's values in order. */
 	rows: ((string | null)[])[],
 	hasMore: boolean,
+	/**  The query the page comes from, without paging. */
+	sql: string,
 };
 
 export type TablePage_Serialize = {
@@ -250,4 +271,6 @@ export type TablePage_Serialize = {
 	/**  The table's own values, followed by each expansion's values in order. */
 	rows: ((string | null)[])[],
 	hasMore: boolean,
+	/**  The query the page comes from, without paging. */
+	sql: string,
 };
