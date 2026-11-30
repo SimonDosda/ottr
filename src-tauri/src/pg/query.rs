@@ -8,8 +8,10 @@ use crate::pg::sql::quote_ident;
 
 /// Wraps the query to describe it.
 const DESCRIBE: &str = "SELECT * FROM (\n";
-/// Wraps the query to read it as a page's base, numbering its rows to keep its order.
-const SOURCE: &str = "(SELECT q.*, row_number() OVER () FROM (\n";
+/// Wraps the query to read one page of it as a page's base, numbering its rows to keep its order.
+/// Paging inside the wrapper lets Postgres stop the query early, where sorting on the numbers
+/// outside would read all of its rows.
+pub(crate) const SOURCE: &str = "(SELECT q.*, row_number() OVER () FROM (SELECT * FROM (\n";
 const ROW: &str = "__row";
 
 /// A query the user wrote, kept to locate Postgres' errors in their own text.
@@ -43,7 +45,7 @@ impl UserQuery {
 /// Its columns are renamed by position, since a query can return the same name twice. Each
 /// column that comes straight from a table column brings that table's foreign keys, as long as
 /// all their columns are in the result under a name of their own.
-pub async fn base(client: &Client, sql: &str) -> AppResult<Base> {
+pub async fn base(client: &Client, sql: &str, paging: &str) -> AppResult<Base> {
     let user = UserQuery {
         sql: sql.to_owned(),
         query: sql.trim().trim_end_matches(';').to_owned(),
@@ -89,7 +91,8 @@ pub async fn base(client: &Client, sql: &str) -> AppResult<Base> {
     Ok(Base {
         exprs: internal.iter().map(|c| format!("{BASE}.{c}")).collect(),
         order: vec![format!("{BASE}.{}", quote_ident(ROW))],
-        source: format!("{SOURCE}{query}\n) AS q) AS {BASE}({names})"),
+        source: format!("{SOURCE}{query}\n) AS q\n{paging}) AS q) AS {BASE}({names})"),
+        paged: true,
         columns,
         foreign_keys,
         query: Some(user),

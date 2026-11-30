@@ -285,7 +285,10 @@ export type TablePage_Deserialize = {
 	hasMore: boolean,
 	/**  The SQL expression of each value in a row, in row order. */
 	select: string[],
-	/**  The rest of the query: FROM, joins, conditions and order, without paging. */
+	/**
+	 *  The rest of the query: FROM, joins, conditions and order, without paging unless the page
+	 *  reads custom SQL, which is paged inside its FROM item.
+	 */
 	from: string,
 };
 
@@ -298,6 +301,9 @@ export type TablePage_Serialize = {
 	hasMore: boolean,
 	/**  The SQL expression of each value in a row, in row order. */
 	select: string[],
-	/**  The rest of the query: FROM, joins, conditions and order, without paging. */
+	/**
+	 *  The rest of the query: FROM, joins, conditions and order, without paging unless the page
+	 *  reads custom SQL, which is paged inside its FROM item.
+	 */
 	from: string,
 };

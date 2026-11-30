@@ -17,7 +17,8 @@ pub struct TablePage {
     pub has_more: bool,
     /// The SQL expression of each value in a row, in row order.
     pub select: Vec<String>,
-    /// The rest of the query: FROM, joins, conditions and order, without paging.
+    /// The rest of the query: FROM, joins, conditions and order, without paging unless the page
+    /// reads custom SQL, which is paged inside its FROM item.
     pub from: String,
 }
 
@@ -55,6 +56,8 @@ pub(crate) struct Base {
     pub exprs: Vec<String>,
     /// The FROM item, aliased `BASE`.
     pub source: String,
+    /// The FROM item already reads only the page's rows.
+    pub paged: bool,
     /// Keeps the order stable when sort values tie: the primary key, or the query's own order.
     pub order: Vec<String>,
     pub query: Option<UserQuery>,
@@ -106,8 +109,9 @@ pub async fn fetch_page(
     table: &str,
     request: &PageRequest,
 ) -> AppResult<TablePage> {
-    let Base { columns, foreign_keys, exprs, source, order, query } = match &request.sql {
-        Some(sql) => query::base(client, sql).await?,
+    let paging = format!("LIMIT {} OFFSET {}", request.limit + 1, request.offset);
+    let Base { columns, foreign_keys, exprs, source, paged, order, query } = match &request.sql {
+        Some(sql) => query::base(client, sql, &paging).await?,
         None => table_base(client, schema, table).await?,
     };
     let base_expr = |name: &str| {
@@ -212,15 +216,14 @@ pub async fn fetch_page(
 
     let from = format!("FROM {source}{joins}{where_clause}{order_clause}");
     let head = format!("SELECT {}\n", select.join(", "));
-    let mut rows = text_rows(
-        client,
-        &format!("{head}{from}\nLIMIT {} OFFSET {}", request.limit + 1, request.offset),
-    )
-    .await
-    .map_err(|e| match &query {
-        Some(query) => query.locate_error(e, head.chars().count() + "FROM ".len()),
-        None => e,
-    })?;
+    let paging = if paged { String::new() } else { format!("\n{paging}") };
+    let query_start = head.chars().count() + "FROM ".len() + query::SOURCE.chars().count();
+    let mut rows = text_rows(client, &format!("{head}{from}{paging}"))
+        .await
+        .map_err(|e| match &query {
+            Some(query) => query.locate_error(e, query_start),
+            None => e,
+        })?;
 
     let has_more = rows.len() > request.limit as usize;
     rows.truncate(request.limit as usize);
@@ -239,6 +242,7 @@ async fn table_base(client: &Client, schema: &str, table: &str) -> AppResult<Bas
             .map(|c| base_column(&c.name))
             .collect(),
         source: format!("{}.{} AS {BASE}", quote_ident(schema), quote_ident(table)),
+        paged: false,
         columns,
         query: None,
     })
