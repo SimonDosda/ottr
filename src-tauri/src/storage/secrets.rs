@@ -16,12 +16,21 @@ pub fn delete_password(connection_id: &str) -> AppResult<()> {
 }
 
 #[cfg(not(debug_assertions))]
-mod backend {
+use keychain as backend;
+
+#[cfg(debug_assertions)]
+use dev_store as backend;
+
+#[cfg_attr(debug_assertions, allow(dead_code))]
+mod keychain {
     use keyring::Entry;
 
     use crate::error::AppResult;
 
+    #[cfg(not(test))]
     const SERVICE: &str = "dev.ottr.app";
+    #[cfg(test)]
+    const SERVICE: &str = "dev.ottr.app.test";
 
     pub fn get(connection_id: &str) -> AppResult<Option<String>> {
         match Entry::new(SERVICE, connection_id)?.get_password() {
@@ -41,11 +50,31 @@ mod backend {
             Err(e) => Err(e.into()),
         }
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        #[ignore = "uses the OS keychain"]
+        fn round_trips_through_the_os_keychain() {
+            let id = format!("round-trip-{}", std::process::id());
+
+            assert_eq!(get(&id).unwrap(), None);
+            set(&id, "first").unwrap();
+            assert_eq!(get(&id).unwrap().as_deref(), Some("first"));
+            set(&id, "sécond 🔑").unwrap();
+            assert_eq!(get(&id).unwrap().as_deref(), Some("sécond 🔑"));
+            delete(&id).unwrap();
+            assert_eq!(get(&id).unwrap(), None);
+            delete(&id).unwrap();
+        }
+    }
 }
 
 /// Dev builds keep passwords in plain text under `target/` so rebuilds never hit Keychain prompts.
 #[cfg(debug_assertions)]
-mod backend {
+mod dev_store {
     use std::path::PathBuf;
     use std::sync::LazyLock;
 
