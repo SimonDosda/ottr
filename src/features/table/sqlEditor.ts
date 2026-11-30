@@ -1,5 +1,10 @@
 import type { Completion, CompletionSource } from "@codemirror/autocomplete";
-import { HighlightStyle, LanguageSupport, syntaxHighlighting } from "@codemirror/language";
+import {
+  HighlightStyle,
+  LanguageSupport,
+  syntaxHighlighting,
+  syntaxTree,
+} from "@codemirror/language";
 import {
   keywordCompletionSource,
   PostgreSQL,
@@ -7,7 +12,9 @@ import {
   type SQLConfig,
   type SQLNamespace,
 } from "@codemirror/lang-sql";
+import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import type { SyntaxNode } from "@lezer/common";
 import { tags } from "@lezer/highlight";
 import { formatDialect, postgresql } from "sql-formatter";
 import type { TableColumn } from "../../bindings";
@@ -21,21 +28,29 @@ const quoteIdentifier = (name: string) =>
 /** lang-sql reads a dot in a namespace key as a path separator. */
 const escapeDots = (name: string) => name.replace(/\./g, "\\.");
 
+const DEFAULT_SCHEMA = "public";
+
+const tableKey = (schema: string, table: string) => `${schema}\0${table}`;
+
 export function sqlLanguage(columns: TableColumn[]) {
   const schema: Record<string, Record<string, Completion[]>> = {};
+  const unqualified = new Map<string, Completion[]>();
   for (const { schema: name, table, name: column, dataType } of columns) {
-    ((schema[escapeDots(name)] ??= {})[escapeDots(table)] ??= []).push({
+    const completion = {
       label: column,
       apply: quoteIdentifier(column),
       type: "property",
       detail: dataType,
-    });
+    };
+    ((schema[escapeDots(name)] ??= {})[escapeDots(table)] ??= []).push(completion);
+    const key = tableKey(name, table);
+    if (!unqualified.has(key)) unqualified.set(key, []);
+    unqualified.get(key)!.push({ ...completion, detail: `${dataType} · ${table}` });
   }
-  const completions = completeSql({
-    dialect: PostgreSQL,
-    schema: schema as SQLNamespace,
-    defaultSchema: "public",
-  });
+  const completions = completeSql(
+    { dialect: PostgreSQL, schema: schema as SQLNamespace, defaultSchema: DEFAULT_SCHEMA },
+    unqualified,
+  );
   return new LanguageSupport(
     PostgreSQL.language,
     PostgreSQL.language.data.of({ autocomplete: completions }),
@@ -45,9 +60,10 @@ export function sqlLanguage(columns: TableColumn[]) {
 /**
  * Names match anywhere in them, keywords only from their start. Ranked: names starting with the
  * typed text, then keywords, then names with a word starting with it, then names containing it.
- * Keywords are left out after a qualifier (`alias.`, `schema.`).
+ * Keywords are left out after a qualifier (`alias.`, `schema.`), and the columns of the
+ * statement's tables are offered without one.
  */
-function completeSql(config: SQLConfig): CompletionSource {
+function completeSql(config: SQLConfig, unqualified: Map<string, Completion[]>): CompletionSource {
   const fromSchema = schemaCompletionSource(config);
   const fromKeywords = keywordCompletionSource(PostgreSQL, true);
 
@@ -69,7 +85,11 @@ function completeSql(config: SQLConfig): CompletionSource {
       }
     };
     if (names) add(names.options, false);
-    if (keywords?.from === from && !qualified) add(keywords.options, true);
+    if (!qualified) {
+      for (const key of statementTables(context.state, context.pos))
+        add(unqualified.get(key) ?? [], false);
+      if (keywords?.from === from) add(keywords.options, true);
+    }
     if (ranked.length === 0) return null;
 
     ranked.sort(
@@ -151,3 +171,45 @@ const theme = EditorView.theme({
 });
 
 export const sqlEditorTheme = [theme, highlighting, EditorView.lineWrapping];
+
+const STARTS_TABLES = new Set(["from", "join", "update", "into"]);
+const WITHIN_TABLES = new Set(
+  "as only lateral natural cross inner outer left right full".split(" "),
+);
+
+/** The `tableKey` of every table the statement under `pos` reads or writes. */
+function statementTables(state: EditorState, pos: number): Set<string> {
+  let statement: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1);
+  while (statement && statement.name !== "Statement") statement = statement.parent;
+  statement ??= syntaxTree(state).topNode.childBefore(pos);
+  const tables = new Set<string>();
+  if (statement?.name !== "Statement") return tables;
+
+  let inTables = false;
+  for (let node = statement.firstChild; node; node = node.nextSibling) {
+    if (node.name === "Keyword") {
+      const word = state.sliceDoc(node.from, node.to).toLowerCase();
+      if (STARTS_TABLES.has(word)) inTables = true;
+      else if (!WITHIN_TABLES.has(word)) inTables = false;
+    } else if (inTables && /Identifier$/.test(node.name)) {
+      const path = identifierPath(state, node);
+      if (path.length === 1) tables.add(tableKey(DEFAULT_SCHEMA, path[0]));
+      else if (path.length === 2) tables.add(tableKey(path[0], path[1]));
+    }
+  }
+  return tables;
+}
+
+function identifierPath(state: EditorState, node: SyntaxNode): string[] {
+  const parts: SyntaxNode[] = [];
+  if (node.name !== "CompositeIdentifier") parts.push(node);
+  else
+    for (let part = node.firstChild; part; part = part.nextSibling)
+      if (part.name !== ".") parts.push(part);
+  return parts.map((part) => {
+    const text = state.sliceDoc(part.from, part.to);
+    return part.name === "QuotedIdentifier"
+      ? text.slice(1, -1).replace(/""/g, '"')
+      : text.toLowerCase();
+  });
+}
