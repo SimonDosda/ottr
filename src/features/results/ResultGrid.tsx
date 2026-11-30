@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { ColumnInfo, Filter, ForeignKey, Sort } from "../../bindings";
 import { CellEditor } from "./CellEditor";
 import { ColumnFilterPopover } from "./ColumnFilterPopover";
@@ -51,14 +51,21 @@ type Props = {
 
 type CellPosition = { row: number; column: number };
 
+type Box = { left: number; top: number; width: number; height: number };
+
 type ColumnDrag = {
   from: number;
   /** The column the dragged one would land next to, if any. */
   over: number | null;
   before: boolean;
-  /** Where the dragged column's ghost is drawn, in viewport pixels. */
-  ghost: { left: number; top: number; width: number; height: number };
+  /** Where the dragged column's ghost starts, in viewport pixels. It then follows the mouse. */
+  ghost: Box;
+  /** Where the line marking the drop position is drawn. */
+  line: Box | null;
 };
+
+/** How far the ghost sits below the header, as if lifted off the grid. */
+const LIFT = 12;
 
 const MIN_WIDTH = 60;
 
@@ -67,14 +74,27 @@ function widthStyle(column: GridColumn): CSSProperties | undefined {
   return width === undefined ? undefined : { width, minWidth: width, maxWidth: width };
 }
 
-/** Follows the mouse until the button is released, so a drag keeps working outside the header. */
+/**
+ * Follows the mouse until the button is released, so a drag keeps working outside the header.
+ * Moves are handled at most once per frame.
+ */
 function trackMouse(onMove: (e: globalThis.MouseEvent) => void, onUp: () => void) {
+  let frame = 0;
+  let latest: globalThis.MouseEvent;
+  const move = (e: globalThis.MouseEvent) => {
+    latest = e;
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      onMove(latest);
+    });
+  };
   const up = () => {
-    document.removeEventListener("mousemove", onMove);
+    cancelAnimationFrame(frame);
+    document.removeEventListener("mousemove", move);
     document.removeEventListener("mouseup", up);
     onUp();
   };
-  document.addEventListener("mousemove", onMove);
+  document.addEventListener("mousemove", move);
   document.addEventListener("mouseup", up);
 }
 
@@ -102,6 +122,7 @@ export function ResultGrid({
   const [openFilter, setOpenFilter] = useState<number | null>(null);
   const [editing, setEditing] = useState<CellPosition | null>(null);
   const [drag, setDrag] = useState<ColumnDrag | null>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
 
   const canEdit = !!onCellEdit;
   useEffect(() => setEditing(null), [rows, canEdit]);
@@ -114,7 +135,10 @@ export function ResultGrid({
     setOpenFilter(null);
   };
 
-  /** A header only starts moving once the mouse has gone a few pixels, so clicks still work. */
+  /**
+   * A header only starts moving once the mouse has gone a few pixels, so clicks still work.
+   * The ghost is moved directly, and the grid only re-renders when the drop position changes.
+   */
   const startMove = (e: MouseEvent<HTMLElement>, column: GridColumn) => {
     if (!onMoveColumn || e.button !== 0) return;
     if ((e.target as HTMLElement).closest("button, input, select, textarea, form")) return;
@@ -122,33 +146,44 @@ export function ResultGrid({
     const startX = e.clientX;
     const header = e.currentTarget.getBoundingClientRect();
     const table = e.currentTarget.closest("table")!.getBoundingClientRect();
-    const ghost = {
-      top: header.top,
-      width: header.width,
-      height: Math.min(table.bottom, window.innerHeight) - header.top,
-    };
+    const top = header.top;
+    const height = Math.min(table.bottom, window.innerHeight) - top;
     let target: ColumnDrag | null = null;
     trackMouse(
       (move) => {
         if (!target && Math.abs(move.clientX - startX) < 4) return;
+        const left = header.left + move.clientX - startX;
+        if (ghostRef.current) ghostRef.current.style.left = `${left}px`;
+
         const th = document
           .elementFromPoint(move.clientX, move.clientY)
           ?.closest<HTMLElement>("th[data-column]");
         const rect = th?.getBoundingClientRect();
+        const over = th ? Number(th.dataset.column) : (target?.over ?? null);
+        const before = rect ? move.clientX < rect.left + rect.width / 2 : (target?.before ?? true);
+        if (target && target.over === over && target.before === before) return;
+
+        const line =
+          rect && over !== column.index
+            ? { left: (before ? rect.left : rect.right) - 1, top, width: 3, height }
+            : (target?.line ?? null);
         target = {
           from: column.index,
-          over: th ? Number(th.dataset.column) : (target?.over ?? null),
-          before: rect ? move.clientX < rect.left + rect.width / 2 : (target?.before ?? true),
-          ghost: { ...ghost, left: header.left + move.clientX - startX },
+          over,
+          before,
+          ghost: { left, top: top + LIFT, width: header.width, height: height - LIFT },
+          line: over === column.index ? null : line,
         };
         setDrag(target);
       },
       () => {
         setDrag(null);
+        document.body.style.cursor = "";
         const to = target && columns.find((c) => c.index === target!.over);
         if (to && to !== column) onMoveColumn(column, to, target!.before);
       },
     );
+    document.body.style.cursor = "grabbing";
   };
 
   const startResize = (e: MouseEvent<HTMLElement>, column: GridColumn) => {
@@ -164,21 +199,21 @@ export function ResultGrid({
     );
   };
 
-  const dropIndicator = (index: number) =>
-    drag?.over !== index || drag.from === index
-      ? ""
-      : drag.before
-        ? "shadow-[inset_2px_0_0_var(--color-brand-500)]"
-        : "shadow-[inset_-2px_0_0_var(--color-brand-500)]";
-
   const dragged = drag && columns.find((c) => c.index === drag.from);
 
   return (
     <>
+      {drag?.line && (
+        <div
+          style={drag.line}
+          className="pointer-events-none fixed z-40 rounded-full bg-brand-500 shadow-[0_0_6px_var(--color-brand-500)]"
+        />
+      )}
       {drag && dragged && (
         <div
+          ref={ghostRef}
           style={drag.ghost}
-          className="pointer-events-none fixed z-30 rounded-sm border border-brand-500 bg-brand-500/10 shadow-xl"
+          className="pointer-events-none fixed z-30 overflow-hidden rounded border border-brand-500/70 bg-brand-500/10 opacity-90 shadow-2xl shadow-ink-950/60"
         >
           <div className="truncate bg-ink-900/90 py-1 pr-1 pl-2 text-xs">
             <div className="truncate font-medium text-ink-100">
@@ -209,7 +244,7 @@ export function ResultGrid({
                   title={expandedFrom && `Joined through ${path.join(" → ")}`}
                   style={widthStyle(gridColumn)}
                   onMouseDown={(e) => startMove(e, gridColumn)}
-                  className={`relative border-r border-b border-ink-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${expandedFrom ? "bg-brand-950/60" : ""} ${onMoveColumn ? "cursor-grab" : ""} ${drag?.from === index ? "opacity-50" : ""} ${dropIndicator(index)}`}
+                  className={`relative border-r border-b border-ink-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${expandedFrom ? "bg-brand-950/60" : ""} ${onMoveColumn ? "cursor-grab" : ""} ${drag?.from === index ? "opacity-50" : ""}`}
                 >
                   <div className="flex items-center gap-3">
                     <div className="min-w-0 flex-1 overflow-hidden">
