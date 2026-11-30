@@ -1,7 +1,48 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+
+  /* light-dark(light, dark): 950 is the background and 50 the strongest text in both modes */
+  --color-ink-50: light-dark(#141e3d, #fbf7f0);
+  --color-ink-100: light-dark(#1f2d55, #f1f2f6);
+  --color-ink-200: light-dark(#2d3858, #dfe3ec);
+  --color-ink-300: light-dark(#434c69, #c3c9d9);
+  --color-ink-400: light-dark(#5f6680, #9aa2bb);
+  --color-ink-500: light-dark(#83879a, #6b7593);
+  --color-ink-600: light-dark(#b0aea8, #45506e);
+  --color-ink-700: light-dark(#dcd5c8, #2b3756);
+  --color-ink-800: light-dark(#ece6db, #1e2842);
+  --color-ink-900: light-dark(#ffffff, #141c31);
+  --color-ink-950: light-dark(#fbf7f0, #0d1424);
+
+  --color-brand-50: light-dark(#0f2140, #eef7ff);
+  --color-brand-100: light-dark(#16294a, #dcefff);
+  --color-brand-200: light-dark(#1f3f66, #c2e3fd);
+  --color-brand-300: light-dark(#2a5f96, #b5ddfc);
+  --color-brand-400: light-dark(#3570ad, #8ccbfa);
+  --color-brand-500: light-dark(#3a78b8, #5a9fdb);
+  --color-brand-600: #4385c5;
+  --color-brand-700: light-dark(#8ccbfa, #346ca6);
+  --color-brand-800: light-dark(#c2e3fd, #2a5585);
+  --color-brand-900: light-dark(#dcefff, #1f3f66);
+  --color-brand-950: light-dark(#eef7ff, #16294a);
+
+  --color-key: light-dark(#d9884a, #f6b783);
+
+  --color-danger-300: light-dark(#a3283a, #f5a3ad);
+  --color-danger-400: light-dark(#c2384a, #f07885);
+  --color-danger-950: light-dark(#fde8ea, #3a1220);
+
+  --color-success-300: light-dark(#1d7a55, #8ee0bc);
+  --color-success-950: light-dark(#e3f6ec, #0d2e26);
+}
 
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
 }
 
 html,
@@ -11,5 +52,5 @@ body,
 }
 
 body {
-  @apply bg-zinc-950 text-sm text-zinc-200 antialiased;
+  @apply bg-ink-950 font-sans text-sm text-ink-200 antialiased;
 }

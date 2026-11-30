@@ -221,16 +221,16 @@ export function TableView({ table }: { table: SelectedTable }) {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 border-b border-zinc-800 px-4 py-2">
+      <header className="flex items-center gap-3 border-b border-ink-800 px-4 py-2">
         <h1
-          className="truncate font-medium text-zinc-100"
+          className="truncate font-medium text-ink-100"
           title={table.view && `${table.schema}.${table.name}`}
         >
           {table.view ? (
             table.view.name
           ) : (
             <>
-              <span className="text-zinc-500">{table.schema}.</span>
+              <span className="text-ink-500">{table.schema}.</span>
               {table.name}
             </>
           )}
@@ -239,7 +239,7 @@ export function TableView({ table }: { table: SelectedTable }) {
           <button
             onClick={() => changeSort(null)}
             title="Clear sort"
-            className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300 hover:bg-zinc-700"
+            className="shrink-0 rounded bg-ink-800 px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-700"
           >
             Sorted by {columnLabel(sort)} {sort.descending ? "↓" : "↑"} ×
           </button>
@@ -248,15 +248,15 @@ export function TableView({ table }: { table: SelectedTable }) {
           <button
             onClick={() => changeFilters([])}
             title={filters.map(columnLabel).join(", ")}
-            className="shrink-0 rounded bg-sky-950 px-2 py-0.5 text-xs text-sky-300 hover:bg-sky-900"
+            className="shrink-0 rounded bg-brand-950 px-2 py-0.5 text-xs text-brand-300 hover:bg-brand-900"
           >
             {filters.length === 1 ? "1 filter" : `${filters.length} filters`} ×
           </button>
         )}
         <div className="flex-1" />
-        {load.status === "loading" && <span className="text-xs text-zinc-500">Loading…</span>}
+        {load.status === "loading" && <span className="text-xs text-ink-500">Loading…</span>}
         {page && (
-          <span className="text-xs text-zinc-400 tabular-nums">
+          <span className="text-xs text-ink-400 tabular-nums">
             {rowCount === 0 ? "No rows" : `Rows ${offset + 1}–${offset + rowCount}`}
           </span>
         )}
@@ -290,7 +290,7 @@ export function TableView({ table }: { table: SelectedTable }) {
       </header>
 
       {load.status === "error" && (
-        <p className="mx-4 mt-3 rounded bg-red-950 px-3 py-2 text-xs text-red-300">{load.error}</p>
+        <p className="mx-4 mt-3 rounded bg-danger-950 px-3 py-2 text-xs text-danger-300">{load.error}</p>
       )}
 
       <div className="flex-1 overflow-auto">
@@ -326,7 +326,7 @@ function ToolbarButton({
     <button
       onClick={onClick}
       disabled={disabled}
-      className="rounded border border-zinc-700 px-2 py-0.5 text-xs hover:bg-zinc-800 disabled:opacity-40"
+      className="rounded border border-ink-700 px-2 py-0.5 text-xs hover:bg-ink-800 disabled:opacity-40"
     >
       {children}
     </button>

@@ -24,7 +24,7 @@ const operators: { value: FilterOperator; label: string }[] = [
 const choiceOperators = new Set<FilterOperator>(["equals", "notEquals", "isNull", "isNotNull"]);
 
 const controlClass =
-  "w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 outline-none focus:border-sky-500";
+  "w-full rounded border border-ink-700 bg-ink-950 px-2 py-1 text-xs text-ink-100 outline-none focus:border-brand-500";
 
 export function ColumnFilterPopover({ column, initial, onApply, onClose }: Props) {
   const choices = choicesFor(column);
@@ -51,7 +51,7 @@ export function ColumnFilterPopover({ column, initial, onApply, onClose }: Props
   return (
     <form
       ref={ref}
-      className="absolute top-full left-0 z-20 mt-1 flex w-64 flex-col gap-2 rounded border border-zinc-700 bg-zinc-900 p-2 text-left font-sans shadow-xl"
+      className="absolute top-full left-0 z-20 mt-1 flex w-64 flex-col gap-2 rounded border border-ink-700 bg-ink-900 p-2 text-left font-sans shadow-xl"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
       onSubmit={(e) => {
         e.preventDefault();
@@ -100,14 +100,14 @@ export function ColumnFilterPopover({ column, initial, onApply, onClose }: Props
           <button
             type="button"
             onClick={() => onApply(null)}
-            className="rounded px-2 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800"
+            className="rounded px-2 py-0.5 text-xs text-ink-400 hover:bg-ink-800"
           >
             Clear
           </button>
         )}
         <button
           type="submit"
-          className="rounded bg-sky-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-sky-500"
+          className="rounded bg-brand-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-brand-500"
         >
           Apply
         </button>

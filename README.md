@@ -1,6 +1,10 @@
-# Tusk
+<p align="center"><img src="app-icon.svg" width="128" alt="OTTR"></p>
 
-A fast, lightweight PostgreSQL client for macOS, built with Tauri, Rust and React.
+# OTTR
+
+**Databases. Made delightful.**
+
+A modern PostgreSQL client for macOS, built with Tauri, Rust and React. Powerful enough for serious development, simple enough to feel immediately understandable.
 
 Connect, browse schemas, explore table data and edit values.
 
@@ -70,10 +74,18 @@ src-tauri/src/               Rust backend
 
 The Rust backend owns everything that touches the database: connections, passwords and queries. The frontend only renders data and calls commands.
 
+## Brand
+
+Follows the OTTR brand brief: Deep Navy `#1F2D55`, Clear Blue `#4385C5`, Soft Sky `#8CCBFA`, Warm Peach `#F6B783` and Warm Cream `#FBF7F0`, with Geist Sans for the interface and Geist Mono for data and SQL.
+
+- **Theme tokens** live in `src/index.css`. Use `ink-*` for neutrals, `brand-*` for the accent, and `danger-*`, `success-*` and `key` for status. Every token follows the system appearance, so a class like `bg-ink-950` is the app background in both light and dark mode.
+- **The otter** (`src/assets/otter.svg`) appears in empty states only; the rest of the UI stays restrained.
+- **App icons** are generated from `app-icon.svg` with `npx tauri icon app-icon.svg`.
+
 ## Development notes
 
 - **Type-safe commands.** Rust commands and their types are exported to `src/bindings.ts` by [tauri-specta](https://github.com/specta-rs/tauri-specta) each time a debug build starts. Commit the regenerated file along with the Rust change.
-- **Where data lives.** Connection profiles are stored in `~/Library/Application Support/dev.tusk.app/connections.json`. Passwords are Keychain items under the service `dev.tusk.app`, keyed by connection id.
+- **Where data lives.** Connection profiles are stored in `~/Library/Application Support/dev.ottr.app/connections.json`. Passwords are Keychain items under the service `dev.ottr.app`, keyed by connection id.
 - **Values as text.** Table pages use Postgres' simple query protocol, so every value arrives in its text form and any type, including enums, arrays, JSON and custom types, displays without per-type decoding.
 - **SQL safety.** Identifiers are always quoted. Sort and filter columns are checked against the table's real columns. Filter and edited values are escaped like Postgres' `quote_literal` and sent as untyped literals, so Postgres parses them with the column's own type.
 

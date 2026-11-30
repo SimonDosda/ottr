@@ -48,7 +48,7 @@ export function ResizableSidebar({ children }: { children: ReactNode }) {
   return (
     <aside
       style={{ width }}
-      className="relative shrink-0 border-r border-zinc-800 bg-zinc-900/50"
+      className="relative shrink-0 border-r border-ink-800 bg-ink-900/50"
     >
       {children}
       <div
@@ -58,8 +58,8 @@ export function ResizableSidebar({ children }: { children: ReactNode }) {
           setDragging(true);
         }}
         onDoubleClick={() => setWidth(DEFAULT_WIDTH)}
-        className={`absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize transition-colors hover:bg-sky-500/40 ${
-          dragging ? "bg-sky-500/40" : ""
+        className={`absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize transition-colors hover:bg-brand-500/40 ${
+          dragging ? "bg-brand-500/40" : ""
         }`}
       />
     </aside>

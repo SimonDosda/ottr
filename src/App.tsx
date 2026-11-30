@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ConnectionProfile } from "./bindings";
 import { ConnectionForm } from "./features/connections/ConnectionForm";
 import { ConnectionList } from "./features/connections/ConnectionList";
+import { EmptyState } from "./features/layout/EmptyState";
 import { ResizableSidebar } from "./features/layout/ResizableSidebar";
 import { TableView } from "./features/table/TableView";
 import { useConnections } from "./stores/connections";
@@ -56,7 +57,14 @@ export default function App() {
             table={selectedTable}
           />
         ) : (
-          <div className="m-auto text-zinc-500">Open a connection and pick a table.</div>
+          <EmptyState
+            title="Databases. Made delightful."
+            hint={
+              profiles.length === 0
+                ? "Add a connection to start exploring."
+                : "Open a connection and pick a table."
+            }
+          />
         )}
       </main>
     </div>

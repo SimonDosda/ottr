@@ -79,9 +79,9 @@ export function ResultGrid({
 
   return (
     <table className="border-separate border-spacing-0 font-mono text-xs">
-      <thead className="sticky top-0 z-10 bg-zinc-900">
+      <thead className="sticky top-0 z-10 bg-ink-900">
         <tr>
-          <th className="border-r border-b border-zinc-800 px-2 py-1" />
+          <th className="border-r border-b border-ink-800 px-2 py-1" />
           {columns.map((gridColumn) => {
             const { info: column, index, path, expandedFrom, foreignKeys } = gridColumn;
             const filter = filters.find((f) => isColumn(f, gridColumn));
@@ -91,20 +91,20 @@ export function ResultGrid({
               <th
                 key={index}
                 title={expandedFrom && `Joined through ${path.join(" → ")}`}
-                className={`relative border-r border-b border-zinc-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${expandedFrom ? "bg-sky-950/60" : ""}`}
+                className={`relative border-r border-b border-ink-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${expandedFrom ? "bg-brand-950/60" : ""}`}
               >
                 <div className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1 font-sans font-medium text-zinc-100">
+                    <div className="flex items-center gap-1 font-sans font-medium text-ink-100">
                       {!expandedFrom && column.isPrimaryKey && <KeyIcon />}
                       {expandedFrom && (
-                        <span className="font-normal text-sky-400/70">
+                        <span className="font-normal text-brand-400/70">
                           {expandedFrom.referencedTable}.
                         </span>
                       )}
                       {column.name}
                     </div>
-                    <div className="text-[11px] text-zinc-500">{column.dataType}</div>
+                    <div className="text-[11px] text-ink-500">{column.dataType}</div>
                   </div>
                   <div className="flex items-center">
                     {onToggleExpand &&
@@ -154,8 +154,8 @@ export function ResultGrid({
       </thead>
       <tbody>
         {rows.map((row, i) => (
-          <tr key={i} className="hover:bg-zinc-900">
-            <td className="border-r border-b border-zinc-800/60 px-2 py-1 text-right text-zinc-600 select-none">
+          <tr key={i} className="hover:bg-ink-900">
+            <td className="border-r border-b border-ink-800/60 px-2 py-1 text-right text-ink-600 select-none">
               {firstRowNumber + i}
             </td>
             {columns.map((column) => {
@@ -163,7 +163,7 @@ export function ResultGrid({
               const value = row[j];
               const editable = onCellEdit && rowKey?.every((k) => row[k.index] !== null);
               return editable && editing?.row === i && editing.column === j ? (
-                <td key={j} className="relative border-r border-b border-zinc-800/60 px-2 py-1">
+                <td key={j} className="relative border-r border-b border-ink-800/60 px-2 py-1">
                   <CellEditor
                     initial={value}
                     column={info}
@@ -176,10 +176,10 @@ export function ResultGrid({
                   key={j}
                   title={value === null ? undefined : displayValue(value, info)}
                   onDoubleClick={editable ? () => setEditing({ row: i, column: j }) : undefined}
-                  className={`max-w-xs truncate border-r border-b border-zinc-800/60 px-2 py-1 whitespace-nowrap ${expandedFrom ? "bg-sky-950/20" : ""}`}
+                  className={`max-w-xs truncate border-r border-b border-ink-800/60 px-2 py-1 whitespace-nowrap ${expandedFrom ? "bg-brand-950/20" : ""}`}
                 >
                   {value === null ? (
-                    <span className="text-zinc-600 italic">NULL</span>
+                    <span className="text-ink-600 italic">NULL</span>
                   ) : (
                     displayValue(value, info)
                   )}
@@ -208,7 +208,7 @@ function HeaderButton({
       title={title}
       onClick={onClick}
       onMouseDown={(e) => e.stopPropagation()}
-      className="rounded p-1 hover:bg-zinc-800"
+      className="rounded p-1 hover:bg-ink-800"
     >
       {children}
     </button>

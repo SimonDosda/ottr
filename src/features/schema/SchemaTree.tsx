@@ -20,7 +20,7 @@ export function SchemaTree({ connectionId, tables, onSelect }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   if (tables.length === 0) {
-    return <p className="py-1 pl-7 text-xs text-zinc-500">No tables.</p>;
+    return <p className="py-1 pl-7 text-xs text-ink-500">No tables.</p>;
   }
 
   const bySchema = new Map<string, TableInfo[]>();
@@ -43,7 +43,7 @@ export function SchemaTree({ connectionId, tables, onSelect }: Props) {
         <li key={schema}>
           <button
             onClick={() => toggle(schema)}
-            className="flex w-full items-center gap-1 rounded py-0.5 pl-5 text-left text-zinc-400 hover:bg-zinc-800"
+            className="flex w-full items-center gap-1 rounded py-0.5 pl-5 text-left text-ink-400 hover:bg-ink-800"
           >
             <Chevron open={!collapsed.has(schema)} />
             <span className="truncate">{schema}</span>
@@ -63,13 +63,13 @@ export function SchemaTree({ connectionId, tables, onSelect }: Props) {
                         select({ connectionId, schema: table.schema, name: table.name });
                         onSelect();
                       }}
-                      className={`flex w-full items-baseline gap-2 rounded py-0.5 pr-2 pl-10 text-left hover:bg-zinc-800 ${
-                        isSelected ? "bg-sky-900/50 text-zinc-100" : "text-zinc-300"
+                      className={`flex w-full items-baseline gap-2 rounded py-0.5 pr-2 pl-10 text-left hover:bg-ink-800 ${
+                        isSelected ? "bg-brand-900/50 text-ink-100" : "text-ink-300"
                       }`}
                     >
                       <span className="truncate">{table.name}</span>
                       {kindLabel[table.kind] && (
-                        <span className="shrink-0 text-xs text-zinc-500">{kindLabel[table.kind]}</span>
+                        <span className="shrink-0 text-xs text-ink-500">{kindLabel[table.kind]}</span>
                       )}
                     </button>
                   </li>
@@ -85,7 +85,7 @@ export function SchemaTree({ connectionId, tables, onSelect }: Props) {
 
 export function Chevron({ open }: { open: boolean }) {
   return (
-    <span className={`inline-block w-3 text-[10px] text-zinc-500 transition-transform ${open ? "rotate-90" : ""}`}>
+    <span className={`inline-block w-3 text-[10px] text-ink-500 transition-transform ${open ? "rotate-90" : ""}`}>
       ▶
     </span>
   );

@@ -38,7 +38,7 @@ export function SaveViewPopover({ current, onSave, onClose }: Props) {
   return (
     <form
       ref={ref}
-      className="absolute top-full right-0 z-20 mt-1 flex w-64 flex-col gap-2 rounded border border-zinc-700 bg-zinc-900 p-2 font-sans shadow-xl"
+      className="absolute top-full right-0 z-20 mt-1 flex w-64 flex-col gap-2 rounded border border-ink-700 bg-ink-900 p-2 font-sans shadow-xl"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
       onSubmit={(e) => {
         e.preventDefault();
@@ -46,20 +46,20 @@ export function SaveViewPopover({ current, onSave, onClose }: Props) {
       }}
     >
       <input
-        className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 outline-none focus:border-sky-500"
+        className="w-full rounded border border-ink-700 bg-ink-950 px-2 py-1 text-xs text-ink-100 outline-none focus:border-brand-500"
         value={name}
         placeholder="View name"
         onChange={(e) => setName(e.target.value)}
         autoFocus
       />
-      {error && <p className="text-xs break-words text-red-400">{error}</p>}
+      {error && <p className="text-xs break-words text-danger-400">{error}</p>}
       <div className="flex justify-end gap-1.5">
         {current && (
           <button
             type="button"
             disabled={disabled}
             onClick={() => save(true)}
-            className="rounded px-2 py-0.5 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
+            className="rounded px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-800 disabled:opacity-40"
           >
             Save as new
           </button>
@@ -67,7 +67,7 @@ export function SaveViewPopover({ current, onSave, onClose }: Props) {
         <button
           type="submit"
           disabled={disabled}
-          className="rounded bg-sky-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+          className="rounded bg-brand-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-brand-500 disabled:opacity-40"
         >
           {current ? "Update" : "Save"}
         </button>

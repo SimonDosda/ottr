@@ -26,7 +26,7 @@ function editorFor(column: ColumnInfo): Editor {
 }
 
 const fieldClass =
-  "w-full rounded bg-zinc-950 px-1.5 py-1 font-mono text-xs text-zinc-100 outline-none";
+  "w-full rounded bg-ink-950 px-1.5 py-1 font-mono text-xs text-ink-100 outline-none";
 
 export function CellEditor({ initial, column, onSave, onCancel }: Props) {
   const editor = editorFor(column);
@@ -65,7 +65,7 @@ export function CellEditor({ initial, column, onSave, onCancel }: Props) {
   return (
     <div
       ref={ref}
-      className="absolute top-0 left-0 z-20 flex w-80 min-w-full flex-col gap-1.5 rounded border border-sky-500 bg-zinc-900 p-1.5 font-sans shadow-xl"
+      className="absolute top-0 left-0 z-20 flex w-80 min-w-full flex-col gap-1.5 rounded border border-brand-500 bg-ink-900 p-1.5 font-sans shadow-xl"
     >
       {editor.kind === "choice" ? (
         <select
@@ -108,17 +108,17 @@ export function CellEditor({ initial, column, onSave, onCancel }: Props) {
           onKeyDown={onKeyDown}
         />
       )}
-      {error && <p className="rounded bg-red-950 px-2 py-1 text-xs text-red-300">{error}</p>}
+      {error && <p className="rounded bg-danger-950 px-2 py-1 text-xs text-danger-300">{error}</p>}
       {editor.kind !== "choice" && (
         <div className="flex items-center gap-1.5">
-          <span className="flex-1 text-[11px] text-zinc-500">
+          <span className="flex-1 text-[11px] text-ink-500">
             {editor.kind === "text" ? "↵ save · ⇧↵ new line · esc cancel" : "↵ save · esc cancel"}
           </span>
           <button
             type="button"
             disabled={saving}
             onClick={() => save(null)}
-            className="rounded px-2 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 disabled:opacity-40"
+            className="rounded px-2 py-0.5 text-xs text-ink-400 hover:bg-ink-800 disabled:opacity-40"
           >
             Set NULL
           </button>
@@ -126,7 +126,7 @@ export function CellEditor({ initial, column, onSave, onCancel }: Props) {
             type="button"
             disabled={saving || (editor.kind === "number" && value === "")}
             onClick={() => save(value)}
-            className="rounded bg-sky-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+            className="rounded bg-brand-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-brand-500 disabled:opacity-40"
           >
             {saving ? "Saving…" : "Save"}
           </button>

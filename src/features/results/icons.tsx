@@ -1,6 +1,6 @@
 export function KeyIcon() {
   return (
-    <svg viewBox="0 0 16 16" className="size-3.5 shrink-0 text-amber-400" fill="none" stroke="currentColor" strokeWidth="1.6">
+    <svg viewBox="0 0 16 16" className="size-3.5 shrink-0 text-key" fill="none" stroke="currentColor" strokeWidth="1.6">
       <title>Primary key</title>
       <circle cx="5" cy="8" r="3" />
       <path d="M8 8h6.5M12 8v2.5M14.5 8v2" strokeLinecap="round" />
@@ -9,8 +9,8 @@ export function KeyIcon() {
 }
 
 export function SortIcon({ direction }: { direction: "asc" | "desc" | null }) {
-  const on = "fill-sky-400";
-  const off = direction ? "fill-zinc-600" : "fill-zinc-500";
+  const on = "fill-brand-400";
+  const off = direction ? "fill-ink-600" : "fill-ink-500";
   return (
     <svg viewBox="0 0 12 16" className="h-3.5 w-2.5">
       <path d="M6 1.5 10.5 7h-9z" className={direction === "asc" ? on : off} />
@@ -23,7 +23,7 @@ export function FunnelIcon({ active }: { active: boolean }) {
   return (
     <svg
       viewBox="0 0 16 16"
-      className={`size-3.5 ${active ? "fill-sky-400 text-sky-400" : "fill-none text-zinc-500"}`}
+      className={`size-3.5 ${active ? "fill-brand-400 text-brand-400" : "fill-none text-ink-500"}`}
       stroke="currentColor"
       strokeWidth="1.4"
       strokeLinejoin="round"
@@ -37,7 +37,7 @@ export function LinkIcon({ active }: { active: boolean }) {
   return (
     <svg
       viewBox="0 0 16 16"
-      className={`size-3.5 ${active ? "text-sky-400" : "text-zinc-500"}`}
+      className={`size-3.5 ${active ? "text-brand-400" : "text-ink-500"}`}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.5"

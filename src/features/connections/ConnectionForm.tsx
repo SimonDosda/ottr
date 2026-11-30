@@ -12,7 +12,7 @@ type Props = {
 type Status = { kind: "ok" | "error" | "pending"; text: string } | null;
 
 const inputClass =
-  "w-full rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-zinc-100 outline-none focus:border-sky-500";
+  "w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-ink-100 outline-none focus:border-brand-500";
 
 export function ConnectionForm({ initial, isNew, onClose }: Props) {
   const { save, remove } = useConnections();
@@ -65,7 +65,7 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
         submit();
       }}
     >
-      <h1 className="text-lg font-semibold text-zinc-100">
+      <h1 className="text-lg font-semibold text-ink-100">
         {isNew ? "New connection" : profile.name || "Connection"}
       </h1>
 
@@ -141,10 +141,10 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
         <p
           className={`rounded px-3 py-2 text-xs break-words ${
             status.kind === "error"
-              ? "bg-red-950 text-red-300"
+              ? "bg-danger-950 text-danger-300"
               : status.kind === "ok"
-                ? "bg-emerald-950 text-emerald-300"
-                : "bg-zinc-900 text-zinc-400"
+                ? "bg-success-950 text-success-300"
+                : "bg-ink-900 text-ink-400"
           }`}
         >
           {status.text}
@@ -157,7 +157,7 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
             type="button"
             onClick={() => (confirmingDelete ? handleDelete() : setConfirmingDelete(true))}
             onBlur={() => setConfirmingDelete(false)}
-            className="rounded px-3 py-1.5 text-red-400 hover:bg-red-950"
+            className="rounded px-3 py-1.5 text-danger-400 hover:bg-danger-950"
           >
             {confirmingDelete ? "Click again to delete" : "Delete"}
           </button>
@@ -166,7 +166,7 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
         <button
           type="button"
           onClick={onClose}
-          className="rounded px-3 py-1.5 text-zinc-400 hover:bg-zinc-800"
+          className="rounded px-3 py-1.5 text-ink-400 hover:bg-ink-800"
         >
           Cancel
         </button>
@@ -174,14 +174,14 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
           type="button"
           onClick={test}
           disabled={!isValid || status?.kind === "pending"}
-          className="rounded border border-zinc-700 px-3 py-1.5 hover:bg-zinc-800 disabled:opacity-40"
+          className="rounded border border-ink-700 px-3 py-1.5 hover:bg-ink-800 disabled:opacity-40"
         >
           Test
         </button>
         <button
           type="submit"
           disabled={!isValid || status?.kind === "pending"}
-          className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+          className="rounded bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-500 disabled:opacity-40"
         >
           Save
         </button>
@@ -193,7 +193,7 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-xs text-zinc-400">{label}</span>
+      <span className="text-xs text-ink-400">{label}</span>
       {children}
     </label>
   );

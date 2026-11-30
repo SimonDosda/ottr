@@ -20,7 +20,7 @@ pub async fn connect(profile: &ConnectionProfile, password: Option<&str>) -> App
         .port(profile.port)
         .dbname(&profile.database)
         .user(&profile.user)
-        .application_name("tusk")
+        .application_name("ottr")
         .connect_timeout(Duration::from_secs(10))
         .ssl_mode(match profile.ssl_mode {
             SslMode::Disable => PgSslMode::Disable,
