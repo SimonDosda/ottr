@@ -16,6 +16,7 @@ import {
   startsWith,
   type GridColumn,
 } from "../results/ResultGrid";
+import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
 
 const PAGE_SIZE = 50;
@@ -104,6 +105,7 @@ export function TableView({ table }: { table: SelectedTable }) {
   const [expand, setExpand] = useState<string[][]>(table.view?.expand ?? []);
   const [hidden, setHidden] = useState<ColumnRef[]>(table.view?.hidden ?? []);
   const [savingView, setSavingView] = useState(false);
+  const [showingHidden, setShowingHidden] = useState(false);
   const saveView = useExplorer((s) => s.saveView);
   const [columns, setColumns] = useState<GridColumn[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
@@ -172,6 +174,17 @@ export function TableView({ table }: { table: SelectedTable }) {
 
   const hideColumn = (column: GridColumn) =>
     setHidden([...hidden, { column: column.info.name, path: column.path }]);
+
+  const showColumn = (column: ColumnRef) => {
+    const next = hidden.filter((h) => h !== column);
+    setHidden(next);
+    if (next.length === 0) setShowingHidden(false);
+  };
+
+  const showAllColumns = () => {
+    setHidden([]);
+    setShowingHidden(false);
+  };
 
   const visibleColumns = columns.filter((c) => !hidden.some((h) => isColumn(h, c)));
 
@@ -266,13 +279,23 @@ export function TableView({ table }: { table: SelectedTable }) {
           </button>
         )}
         {hidden.length > 0 && (
-          <button
-            onClick={() => setHidden([])}
-            title={`Show ${hidden.map(columnLabel).join(", ")}`}
-            className="shrink-0 rounded bg-ink-800 px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-700"
-          >
-            {hidden.length === 1 ? "1 hidden column" : `${hidden.length} hidden columns`} ×
-          </button>
+          <div className="relative shrink-0" onMouseDown={(e) => e.stopPropagation()}>
+            <button
+              onClick={() => setShowingHidden((open) => !open)}
+              className="rounded bg-ink-800 px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-700"
+            >
+              {hidden.length === 1 ? "1 hidden column" : `${hidden.length} hidden columns`} ▾
+            </button>
+            {showingHidden && (
+              <HiddenColumnsPopover
+                hidden={hidden}
+                label={columnLabel}
+                onShow={showColumn}
+                onShowAll={showAllColumns}
+                onClose={() => setShowingHidden(false)}
+              />
+            )}
+          </div>
         )}
         <div className="flex-1" />
         {load.status === "loading" && <span className="text-xs text-ink-500">Loading…</span>}
