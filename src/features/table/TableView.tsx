@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
   commands,
-  type ColumnInfo,
   type ColumnRef,
   type ColumnWidth,
   type Filter,
-  type ForeignKey,
   type SavedView,
   type Sort,
   type TableColumn,
@@ -13,14 +11,7 @@ import {
 } from "../../bindings";
 import { useExplorer, type SelectedTable } from "../../stores/explorer";
 import { OtterLoader } from "../layout/OtterLoader";
-import {
-  isColumn,
-  ResultGrid,
-  samePath,
-  startsWith,
-  type GridColumn,
-} from "../results/ResultGrid";
-import { arrange } from "./columnLayout";
+import { isColumn, ResultGrid, type GridColumn } from "../results/ResultGrid";
 import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
 import { SqlPanel } from "./SqlPanel";
@@ -44,65 +35,31 @@ type Load =
   | { status: "ready"; page: TablePage }
   | { status: "error"; error: string };
 
-/** The part of each row that comes from one table: the table itself, or one expansion. */
-type Segment = {
-  path: string[];
-  start: number;
-  columns: ColumnInfo[];
-  /** Foreign keys of the segment's table. */
-  foreignKeys: ForeignKey[];
-  /** The foreign key this segment was expanded from. */
-  expandedFrom?: ForeignKey;
-};
+type LoadColumns = (connectionId: string) => Promise<void>;
 
-function segments(page: TablePage): Segment[] {
-  const segment = (start: number, fields: Omit<Segment, "start">): Segment => ({
-    ...fields,
-    start,
-  });
-  let start = page.columns.length;
-  return [
-    segment(0, {
-      path: [],
-      columns: page.columns,
-      foreignKeys: page.foreignKeys,
-    }),
-    ...page.expansions.map((expansion) => {
-      const joined = segment(start, {
-        path: expansion.path,
-        columns: expansion.columns,
-        foreignKeys: expansion.foreignKeys,
-        expandedFrom: expansion.foreignKey,
-      });
-      start += expansion.columns.length;
-      return joined;
-    }),
-  ];
-}
-
-function isChild(child: Segment, parent: Segment) {
-  return child.path.length === parent.path.length + 1 && startsWith(child.path, parent.path);
-}
-
-/** Each expansion's columns go right after the last column of its foreign key. */
+/** A column is marked as a key when it is part of the primary key of the table it comes from. */
 function gridColumns(page: TablePage): GridColumn[] {
-  const all = segments(page);
-  const place = (segment: Segment): GridColumn[] => {
-    const position = new Map(segment.columns.map((c, i) => [c.name, i]));
-    const after = (fk: ForeignKey) => Math.max(...fk.columns.map((c) => position.get(c)!));
-    const children = all.filter((s) => isChild(s, segment));
-    return segment.columns.flatMap((info, i) => [
-      {
-        info,
-        index: segment.start + i,
-        path: segment.path,
-        expandedFrom: segment.expandedFrom,
-        foreignKeys: segment.foreignKeys.filter((fk) => fk.columns.includes(info.name)),
-      },
-      ...children.filter((child) => after(child.expandedFrom!) === i).flatMap(place),
-    ]);
+  return page.columns.map((info, index) => ({
+    info: {
+      ...info,
+      isPrimaryKey: !!page.origins[index]?.primaryKey.includes(page.origins[index].column),
+    },
+    index,
+    path: [],
+    foreignKeys: page.foreignKeys.filter((fk) => fk.columns.includes(info.name)),
+  }));
+}
+
+const tableColumnsIn =
+  (cache: TableColumn[]): TableColumns =>
+  (schema, table) => {
+    const found = cache.filter((c) => c.schema === schema && c.table === table);
+    return found.length > 0 ? found.map((c) => c.name) : undefined;
   };
-  return place(all[0]);
+
+async function loadedColumns(connectionId: string, loadColumns: LoadColumns) {
+  await loadColumns(connectionId);
+  return useExplorer.getState().columns[connectionId] ?? [];
 }
 
 /** The table with all its columns, ordered by its primary key so pages and edited rows stay put. */
@@ -113,47 +70,58 @@ function tableSql(table: SelectedTable, columns: TableColumn[]) {
   return `SELECT\n  ${list}\nFROM ${from}${key.length > 0 ? `\nORDER BY ${key.join(", ")}` : ""}`;
 }
 
-/**
- * The SQL a view saved with filters, sort, expansions and column layout instead of SQL stands
- * for, as the backend builds it from them.
- */
-async function savedLayoutSql(table: SelectedTable) {
-  const view = table.view;
-  const page = await commands.fetchTablePage(table.connectionId, table.schema, table.name, {
-    filters: view?.filters ?? [],
-    sort: view?.sort ?? null,
-    expand: view?.expand ?? [],
-    sql: null,
-    offset: 0,
-    limit: 1,
-  });
-  const shown = arrange(gridColumns(page), view?.order ?? []).filter(
-    (c) => !(view?.hidden ?? []).some((h) => isColumn(h, c)),
-  );
-  return `SELECT\n  ${shown.map((c) => page.select[c.index]).join(",\n  ")}\n${page.from}`;
+const hasSavedLayout = (view: SavedView) =>
+  (view.filters ?? []).length > 0 ||
+  !!view.sort ||
+  (view.expand ?? []).length > 0 ||
+  (view.order ?? []).length > 0 ||
+  (view.hidden ?? []).length > 0;
+
+/** Foreign keys a view expanded on top of its SQL become joins in it, parents first. */
+async function withSavedExpansions(
+  table: SelectedTable,
+  sql: string,
+  paths: string[][],
+  loadColumns: LoadColumns,
+) {
+  const tableColumns = tableColumnsIn(await loadedColumns(table.connectionId, loadColumns));
+  let text = sql;
+  for (const path of paths) {
+    const page = await commands.fetchTablePage(table.connectionId, {
+      sql: text,
+      offset: 0,
+      limit: 1,
+    });
+    const names = page.columns.map((c) => c.name);
+    const key = page.foreignKeys.find((fk) => fk.name === path[path.length - 1]);
+    if (key) text = addJoin(text, names, key, tableColumns);
+  }
+  return text;
 }
 
-const hasSavedLayout = (view: SavedView | undefined) =>
-  !!view &&
-  (view.filters.length > 0 ||
-    view.sort !== null ||
-    view.expand.length > 0 ||
-    (view.order ?? []).length > 0 ||
-    (view.hidden ?? []).length > 0);
-
-/** The SQL a table or a view without its own SQL opens with. */
-async function startingSql(
-  table: SelectedTable,
-  loadColumns: (connectionId: string) => Promise<void>,
-) {
-  if (!hasSavedLayout(table.view)) {
-    await loadColumns(table.connectionId);
-    const columns = (useExplorer.getState().columns[table.connectionId] ?? []).filter(
-      (c) => c.schema === table.schema && c.table === table.name,
-    );
-    if (columns.length > 0) return tableSql(table, columns);
+/**
+ * The SQL a table or view opens with. Views saved before views were SQL are turned into the SQL
+ * their layout stood for.
+ */
+async function startingSql(table: SelectedTable, loadColumns: LoadColumns) {
+  const { view } = table;
+  if (view?.sql) {
+    const paths = view.sqlExpand ?? [];
+    return paths.length > 0 ? withSavedExpansions(table, view.sql, paths, loadColumns) : view.sql;
   }
-  return savedLayoutSql(table);
+  if (view && hasSavedLayout(view))
+    return commands.savedLayoutSql(table.connectionId, table.schema, table.name, {
+      filters: view.filters ?? [],
+      sort: view.sort ?? null,
+      expand: view.expand ?? [],
+      hidden: view.hidden ?? [],
+      order: view.order ?? [],
+    });
+  const columns = (await loadedColumns(table.connectionId, loadColumns)).filter(
+    (c) => c.schema === table.schema && c.table === table.name,
+  );
+  if (columns.length > 0) return tableSql(table, columns);
+  return `SELECT *\nFROM ${sqlEdits.quoteIdent(table.schema)}.${sqlEdits.quoteIdent(table.name)}`;
 }
 
 /**
@@ -162,15 +130,9 @@ async function startingSql(
  */
 export function TableView({ table }: { table: SelectedTable }) {
   const [offset, setOffset] = useState(0);
-  /** Columns of expansions saved on top of a view's SQL, which aren't in the SQL itself. */
-  const [hidden, setHidden] = useState<ColumnRef[]>(
-    table.view?.sql ? (table.view.hidden ?? []) : [],
-  );
   const [widths, setWidths] = useState<ColumnWidth[]>(table.view?.widths ?? []);
-  /** Missing while the SQL a table opens with is worked out. */
-  const [sql, setSql] = useState<string | null>(table.view?.sql ?? null);
-  /** Foreign keys expanded on top of the SQL by views saved before expansions were joins. */
-  const [sqlExpand, setSqlExpand] = useState<string[][]>(table.view?.sqlExpand ?? []);
+  /** Missing while the SQL the table or view opens with is worked out. */
+  const [sql, setSql] = useState<string | null>(null);
   const [showingSql, setShowingSql] = useState(!!table.view?.sql);
   const [savingView, setSavingView] = useState(false);
   const [showingHidden, setShowingHidden] = useState(false);
@@ -211,14 +173,7 @@ export function TableView({ table }: { table: SelectedTable }) {
     setLoad((prev) => ({ status: "loading", page: prev.status === "error" ? null : prev.page }));
     const run = () =>
       commands
-        .fetchTablePage(table.connectionId, table.schema, table.name, {
-          filters: [],
-          sort: null,
-          expand: sqlExpand,
-          sql,
-          offset,
-          limit: PAGE_SIZE,
-        })
+        .fetchTablePage(table.connectionId, { sql, offset, limit: PAGE_SIZE })
         .then((page) => {
           if (stale) return;
           setLoad({ status: "ready", page });
@@ -233,7 +188,7 @@ export function TableView({ table }: { table: SelectedTable }) {
       stale = true;
       clearTimeout(timer);
     };
-  }, [table, sqlExpand, sql, offset, reloadKey]);
+  }, [table, sql, offset, reloadKey]);
 
   const saveAsView = (name: string, asNew: boolean) =>
     saveView({
@@ -242,20 +197,13 @@ export function TableView({ table }: { table: SelectedTable }) {
       name,
       schema: table.schema,
       table: table.name,
-      filters: [],
-      sort: null,
-      expand: [],
-      hidden,
-      order: [],
       widths,
       sql,
-      sqlExpand,
     });
 
   const page = load.status === "error" ? null : load.page;
   const rowCount = page?.rows.length ?? 0;
   const names = page?.columns.map((c) => c.name) ?? [];
-  const isOwnColumn = (column: GridColumn) => column.path.length === 0;
 
   const attempt = <T,>(edit: () => T): T | null => {
     try {
@@ -319,58 +267,28 @@ export function TableView({ table }: { table: SelectedTable }) {
     );
   };
 
-  const sqlJoins =
+  const joined =
     sql !== null && page ? joinedKeys(sql, names, page.foreignKeys).map((name) => [name]) : [];
 
   /** Expanding a foreign key joins its table in the SQL; collapsing removes it. */
-  const toggleJoin = async (name: string) => {
+  const toggleJoin = async ([name]: string[]) => {
     const key = page?.foreignKeys.find((fk) => fk.name === name);
     if (!key) return;
-    if (sqlJoins.some(([joinedName]) => joinedName === name)) {
+    if (joined.some(([joinedName]) => joinedName === name)) {
       editSql((text) => removeJoin(text, names, key), { changesColumns: true });
       return;
     }
-    if (!columnCache) await loadColumns(table.connectionId);
-    const cache = useExplorer.getState().columns[table.connectionId] ?? [];
-    const tableColumns: TableColumns = (schema, name) => {
-      const found = cache.filter((c) => c.schema === schema && c.table === name);
-      return found.length > 0 ? found.map((c) => c.name) : undefined;
-    };
+    const tableColumns = tableColumnsIn(await loadedColumns(table.connectionId, loadColumns));
     editSql((text) => addJoin(text, names, key, tableColumns), { changesColumns: true });
   };
 
-  /** Expansions saved on top of the SQL toggle as before, and their columns are only hidden. */
-  const toggleExpand = (path: string[]) => {
-    const saved = sqlExpand.some((p) => samePath(p, path));
-    if (path.length === 1 && !saved) {
-      void toggleJoin(path[0]);
-      return;
-    }
-    if (!saved) {
-      setSqlExpand([...sqlExpand, path]);
-      return;
-    }
-    const inside = (target: { path?: string[] }) => startsWith(target.path ?? [], path);
-    setSqlExpand(sqlExpand.filter((p) => !startsWith(p, path)));
-    setHidden(hidden.filter((h) => !inside(h)));
-    setWidths(widths.filter((w) => !inside(w)));
-  };
-
-  /** A column of the SQL is removed from it; dropping it also drops expansions through it. */
   const hideColumn = (column: GridColumn) => {
-    if (!isOwnColumn(column)) {
-      setHidden([...hidden, { column: column.info.name, path: column.path }]);
-      return;
-    }
     if (sql === null) return;
     const text = attempt(() => sqlEdits.columnText(sql, names, column.index));
     const edited =
       text !== null &&
       editSql((t) => sqlEdits.removeColumn(t, names, column.index), { changesColumns: true });
-    if (!edited) return;
-    setRemoved([...removed, { ref: { column: column.info.name, path: [] }, text }]);
-    const throughColumn = column.foreignKeys.map((fk) => fk.name);
-    setSqlExpand(sqlExpand.filter((path) => !throughColumn.includes(path[0])));
+    if (edited) setRemoved([...removed, { ref: { column: column.info.name, path: [] }, text }]);
   };
 
   const addBack = (columns: { text: string }[]) =>
@@ -381,38 +299,28 @@ export function TableView({ table }: { table: SelectedTable }) {
 
   const showColumn = (column: ColumnRef) => {
     const wasRemoved = removed.find((r) => r.ref === column);
-    if (wasRemoved) {
-      if (!addBack([wasRemoved])) return;
-      setRemoved(removed.filter((r) => r !== wasRemoved));
-    } else {
-      setHidden(hidden.filter((h) => h !== column));
-    }
-    if (hidden.length + removed.length === 1) setShowingHidden(false);
+    if (!wasRemoved || !addBack([wasRemoved])) return;
+    setRemoved(removed.filter((r) => r !== wasRemoved));
+    if (removed.length === 1) setShowingHidden(false);
   };
 
   const showAllColumns = () => {
-    if (removed.length > 0 && !addBack(removed)) return;
+    if (!addBack(removed)) return;
     setRemoved([]);
-    setHidden([]);
     setShowingHidden(false);
   };
 
-  const hiddenColumns = [...hidden, ...removed.map((r) => r.ref)];
-
   const targets = page && pageSql ? editTargets(pageSql, names, page.origins) : [];
 
-  /** The SQL's own columns are edited in the table they come from, when its key is shown. */
-  const visibleColumns = columns
-    .filter((c) => !hidden.some((h) => isColumn(h, c)))
-    .map((c) => ({
-      ...c,
-      width: widths.find((w) => isColumn(w, c))?.width,
-      rowKey: isOwnColumn(c) ? targets[c.index]?.key : undefined,
-    }));
+  /** Cells are edited in the table they come from, when its key is shown. */
+  const visibleColumns = columns.map((c) => ({
+    ...c,
+    width: widths.find((w) => isColumn(w, c))?.width,
+    rowKey: targets[c.index]?.key,
+  }));
 
   /** Columns are moved in the SELECT list. */
   const changeOrder = (column: GridColumn, target: GridColumn, before: boolean) => {
-    if (!isOwnColumn(column) || !isOwnColumn(target)) return;
     const others = names.map((_, i) => i).filter((i) => i !== column.index);
     const to = others.indexOf(target.index) + (before ? 0 : 1);
     editSql((text) => sqlEdits.moveColumn(text, names, column.index, to), {
@@ -426,26 +334,16 @@ export function TableView({ table }: { table: SelectedTable }) {
       ...(width === null ? [] : [{ column: column.info.name, path: column.path, width }]),
     ]);
 
-  const columnLabel = (target: { column: string; path?: string[] }) => {
-    const fk = columns.find((c) => isColumn(target, c))?.expandedFrom;
-    return fk ? `${fk.referencedTable}.${target.column}` : target.column;
-  };
-
-  /**
-   * Running the query unchanged only reloads. Running new SQL drops the expansions saved on top
-   * of the previous one, whose foreign keys it may no longer have.
-   */
+  /** Running the query unchanged only reloads. */
   const runSql = (text: string) => {
     if (text.trim() === sql?.trim()) {
       setReloadKey((k) => k + 1);
       return;
     }
     setSql(text);
-    setSqlExpand([]);
     setRemoved([]);
     setColumnsChanging(true);
     setOffset(0);
-    setReloadKey((k) => k + 1);
   };
 
   const resetSql = () =>
@@ -519,33 +417,30 @@ export function TableView({ table }: { table: SelectedTable }) {
             title="Clear sort"
             className="shrink-0 rounded bg-ink-800 px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-700"
           >
-            Sorted by {columnLabel(sort)} {sort.descending ? "↓" : "↑"} ×
+            Sorted by {sort.column} {sort.descending ? "↓" : "↑"} ×
           </button>
         )}
         {filters.length > 0 && (
           <button
             onClick={() => filterBy([])}
-            title={filters.map(columnLabel).join(", ")}
+            title={filters.map((f) => f.column).join(", ")}
             className="shrink-0 rounded bg-brand-950 px-2 py-0.5 text-xs text-brand-300 hover:bg-brand-900"
           >
             {filters.length === 1 ? "1 filter" : `${filters.length} filters`} ×
           </button>
         )}
-        {hiddenColumns.length > 0 && (
+        {removed.length > 0 && (
           <div className="relative shrink-0" onMouseDown={(e) => e.stopPropagation()}>
             <button
               onClick={() => setShowingHidden((open) => !open)}
               className="rounded bg-ink-800 px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-700"
             >
-              {hiddenColumns.length === 1
-                ? "1 hidden column"
-                : `${hiddenColumns.length} hidden columns`}{" "}
-              ▾
+              {removed.length === 1 ? "1 hidden column" : `${removed.length} hidden columns`} ▾
             </button>
             {showingHidden && (
               <HiddenColumnsPopover
-                hidden={hiddenColumns}
-                label={columnLabel}
+                hidden={removed.map((r) => r.ref)}
+                label={(column) => column.column}
                 onShow={showColumn}
                 onShowAll={showAllColumns}
                 onClose={() => setShowingHidden(false)}
@@ -625,10 +520,9 @@ export function TableView({ table }: { table: SelectedTable }) {
             onSortChange={sortBy}
             filters={filters}
             onFiltersChange={filterBy}
-            canSortAndFilter={isOwnColumn}
             onCellEdit={load.status === "ready" ? editSqlCell : undefined}
-            expanded={[...sqlExpand, ...sqlJoins]}
-            onToggleExpand={toggleExpand}
+            expanded={joined}
+            onToggleExpand={toggleJoin}
             onHideColumn={hideColumn}
             onMoveColumn={changeOrder}
             onResizeColumn={resizeColumn}

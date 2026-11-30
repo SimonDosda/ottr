@@ -15,7 +15,9 @@ export const commands = {
 	disconnect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("disconnect", { id }, options),
 	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
 	listColumns: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableColumn[]>("list_columns", { connectionId }, options),
-	fetchTablePage: (connectionId: string, schema: string, table: string, request: PageRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TablePage_Serialize>("fetch_table_page", { connectionId, schema, table, request }, options),
+	fetchTablePage: (connectionId: string, request: PageRequest, options?: InvokeOptions) => __TAURI_INVOKE<TablePage_Serialize>("fetch_table_page", { connectionId, request }, options),
+	/**  The SQL a view saved with a layout instead of SQL stands for. */
+	savedLayoutSql: (connectionId: string, schema: string, table: string, layout: SavedLayout_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("saved_layout_sql", { connectionId, schema, table, layout }, options),
 	updateCell: (connectionId: string, schema: string, table: string, update: CellUpdate_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("update_cell", { connectionId, schema, table, update }, options),
 	listViews: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedView_Serialize[]>("list_views", { connectionId }, options),
 	saveView: (view: SavedView_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_view", { view }, options),
@@ -124,27 +126,6 @@ export type ConnectionProfile_Serialize = {
 	color: ConnectionColor,
 };
 
-/**  Columns of the row a foreign key references, joined into the page. */
-export type Expansion = Expansion_Serialize | Expansion_Deserialize;
-
-/**  Columns of the row a foreign key references, joined into the page. */
-export type Expansion_Deserialize = {
-	path: string[],
-	foreignKey: ForeignKey,
-	columns: ColumnInfo_Deserialize[],
-	/**  Foreign keys of the referenced table, which can be expanded in turn. */
-	foreignKeys: ForeignKey[],
-};
-
-/**  Columns of the row a foreign key references, joined into the page. */
-export type Expansion_Serialize = {
-	path: string[],
-	foreignKey: ForeignKey,
-	columns: ColumnInfo_Serialize[],
-	/**  Foreign keys of the referenced table, which can be expanded in turn. */
-	foreignKeys: ForeignKey[],
-};
-
 export type Filter = Filter_Serialize | Filter_Deserialize;
 
 export type FilterOperator = "equals" | "notEquals" | "lessThan" | "lessOrEqual" | "greaterThan" | "greaterOrEqual" | "contains" | "isNull" | "isNotNull";
@@ -179,83 +160,97 @@ export type KeyValue = {
 	value: string,
 };
 
-export type PageRequest = PageRequest_Serialize | PageRequest_Deserialize;
+export type PageRequest = {
+	sql: string,
+	offset: number,
+	limit: number,
+};
 
-export type PageRequest_Deserialize = {
+/**
+ *  How views were saved before they were saved as SQL: filters, sort, expanded foreign keys and
+ *  column layout, which are now turned into the SQL they stand for when such a view is opened.
+ */
+export type SavedLayout = SavedLayout_Serialize | SavedLayout_Deserialize;
+
+/**
+ *  How views were saved before they were saved as SQL: filters, sort, expanded foreign keys and
+ *  column layout, which are now turned into the SQL they stand for when such a view is opened.
+ */
+export type SavedLayout_Deserialize = {
 	filters: Filter_Deserialize[],
 	sort?: Sort_Deserialize | null,
 	/**
 	 *  Foreign keys to expand, each as the path of foreign key names followed from the table.
-	 *  A path's parent must come before it.
+	 *  A path's parent comes before it.
 	 */
 	expand: string[][],
-	/**  A query the user wrote, read in place of the table. Its foreign keys can be expanded too. */
-	sql?: string | null,
-	offset: number,
-	limit: number,
+	hidden: ColumnRef_Deserialize[],
+	/**  Columns in the order they were arranged. Columns missing from it keep their place. */
+	order: ColumnRef_Deserialize[],
 };
 
-export type PageRequest_Serialize = {
+/**
+ *  How views were saved before they were saved as SQL: filters, sort, expanded foreign keys and
+ *  column layout, which are now turned into the SQL they stand for when such a view is opened.
+ */
+export type SavedLayout_Serialize = {
 	filters: Filter_Serialize[],
 	sort: Sort_Serialize | null,
 	/**
 	 *  Foreign keys to expand, each as the path of foreign key names followed from the table.
-	 *  A path's parent must come before it.
+	 *  A path's parent comes before it.
 	 */
 	expand: string[][],
-	/**  A query the user wrote, read in place of the table. Its foreign keys can be expanded too. */
-	sql: string | null,
-	offset: number,
-	limit: number,
+	hidden: ColumnRef_Serialize[],
+	/**  Columns in the order they were arranged. Columns missing from it keep their place. */
+	order: ColumnRef_Serialize[],
 };
 
-/**  A table with its filters, sort, expanded foreign keys, column layout and SQL, saved under a name. */
+/**  A query on a table, with its column widths, saved under a name. */
 export type SavedView = SavedView_Serialize | SavedView_Deserialize;
 
-/**  A table with its filters, sort, expanded foreign keys, column layout and SQL, saved under a name. */
+/**  A query on a table, with its column widths, saved under a name. */
 export type SavedView_Deserialize = {
 	id: string,
 	connectionId: string,
 	name: string,
 	schema: string,
 	table: string,
-	filters: Filter_Deserialize[],
-	sort?: Sort_Deserialize | null,
-	expand: string[][],
-	hidden?: ColumnRef_Deserialize[],
-	/**  Columns in the order they were arranged. Columns missing from it keep their place. */
-	order?: ColumnRef_Deserialize[],
 	widths?: ColumnWidth_Deserialize[],
-	/**  A query that replaces the one built from the filters, sort and expansions. */
-	sql?: string | null,
 	/**
-	 *  Foreign keys expanded on top of `sql`, kept apart from `expand` so resetting the query
-	 *  brings the table's own expansions back.
+	 *  Missing in views saved before views were SQL, whose layout is in the fields below. They
+	 *  are turned into SQL when the view is opened, and left empty once it is saved again.
 	 */
+	sql?: string | null,
+	filters?: Filter_Deserialize[],
+	sort?: Sort_Deserialize | null,
+	expand?: string[][],
+	hidden?: ColumnRef_Deserialize[],
+	order?: ColumnRef_Deserialize[],
+	/**  Foreign keys expanded on top of `sql` before expansions were joins in it. */
 	sqlExpand?: string[][],
 };
 
-/**  A table with its filters, sort, expanded foreign keys, column layout and SQL, saved under a name. */
+/**  A query on a table, with its column widths, saved under a name. */
 export type SavedView_Serialize = {
 	id: string,
 	connectionId: string,
 	name: string,
 	schema: string,
 	table: string,
-	filters: Filter_Serialize[],
-	sort: Sort_Serialize | null,
-	expand: string[][],
-	hidden: ColumnRef_Serialize[],
-	/**  Columns in the order they were arranged. Columns missing from it keep their place. */
-	order: ColumnRef_Serialize[],
 	widths: ColumnWidth_Serialize[],
-	/**  A query that replaces the one built from the filters, sort and expansions. */
-	sql: string | null,
 	/**
-	 *  Foreign keys expanded on top of `sql`, kept apart from `expand` so resetting the query
-	 *  brings the table's own expansions back.
+	 *  Missing in views saved before views were SQL, whose layout is in the fields below. They
+	 *  are turned into SQL when the view is opened, and left empty once it is saved again.
 	 */
-	sqlExpand: string[][],
+	sql: string | null,
+	filters?: Filter_Serialize[],
+	sort?: Sort_Serialize,
+	expand?: string[][],
+	hidden?: ColumnRef_Serialize[],
+	order?: ColumnRef_Serialize[],
+	/**  Foreign keys expanded on top of `sql` before expansions were joins in it. */
+	sqlExpand?: string[][],
 };
 
 export type Sort = Sort_Serialize | Sort_Deserialize;
@@ -296,42 +291,20 @@ export type TablePage = TablePage_Serialize | TablePage_Deserialize;
 
 export type TablePage_Deserialize = {
 	columns: ColumnInfo_Deserialize[],
+	/**  Foreign keys whose columns are all in the result, which can be joined in. */
 	foreignKeys: ForeignKey[],
-	expansions: Expansion_Deserialize[],
-	/**  The table's own values, followed by each expansion's values in order. */
 	rows: ((string | null)[])[],
 	hasMore: boolean,
-	/**  The SQL expression of each value in a row, in row order. */
-	select: string[],
-	/**
-	 *  The rest of the query: FROM, joins, conditions and order, without paging unless the page
-	 *  reads custom SQL, which is paged inside its FROM item.
-	 */
-	from: string,
-	/**
-	 *  For custom SQL, the table column each of `columns` comes from, when its rows can be edited.
-	 *  Empty for a table.
-	 */
+	/**  The table column each of `columns` comes from, when its rows can be edited. */
 	origins: (ColumnOrigin | null)[],
 };
 
 export type TablePage_Serialize = {
 	columns: ColumnInfo_Serialize[],
+	/**  Foreign keys whose columns are all in the result, which can be joined in. */
 	foreignKeys: ForeignKey[],
-	expansions: Expansion_Serialize[],
-	/**  The table's own values, followed by each expansion's values in order. */
 	rows: ((string | null)[])[],
 	hasMore: boolean,
-	/**  The SQL expression of each value in a row, in row order. */
-	select: string[],
-	/**
-	 *  The rest of the query: FROM, joins, conditions and order, without paging unless the page
-	 *  reads custom SQL, which is paged inside its FROM item.
-	 */
-	from: string,
-	/**
-	 *  For custom SQL, the table column each of `columns` comes from, when its rows can be edited.
-	 *  Empty for a table.
-	 */
+	/**  The table column each of `columns` comes from, when its rows can be edited. */
 	origins: (ColumnOrigin | null)[],
 };

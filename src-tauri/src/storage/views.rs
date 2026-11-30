@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppResult;
-use crate::pg::browse::{Filter, Sort};
+use crate::pg::layout::{Filter, Sort};
 use crate::storage::json_list::JsonList;
 
-/// A table with its filters, sort, expanded foreign keys, column layout and SQL, saved under a name.
+/// A query on a table, with its column widths, saved under a name.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedView {
@@ -15,22 +15,24 @@ pub struct SavedView {
     pub name: String,
     pub schema: String,
     pub table: String,
-    pub filters: Vec<Filter>,
-    pub sort: Option<Sort>,
-    pub expand: Vec<Vec<String>>,
-    #[serde(default)]
-    pub hidden: Vec<ColumnRef>,
-    /// Columns in the order they were arranged. Columns missing from it keep their place.
-    #[serde(default)]
-    pub order: Vec<ColumnRef>,
     #[serde(default)]
     pub widths: Vec<ColumnWidth>,
-    /// A query that replaces the one built from the filters, sort and expansions.
+    /// Missing in views saved before views were SQL, whose layout is in the fields below. They
+    /// are turned into SQL when the view is opened, and left empty once it is saved again.
     #[serde(default)]
     pub sql: Option<String>,
-    /// Foreign keys expanded on top of `sql`, kept apart from `expand` so resetting the query
-    /// brings the table's own expansions back.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filters: Vec<Filter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<Sort>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub expand: Vec<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<ColumnRef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<ColumnRef>,
+    /// Foreign keys expanded on top of `sql` before expansions were joins in it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sql_expand: Vec<Vec<String>>,
 }
 

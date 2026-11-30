@@ -11,8 +11,6 @@ export type GridColumn = {
   index: number;
   /** Path of the expansion the column comes from, empty for the table's own columns. */
   path: string[];
-  /** Set on columns joined in from the row this foreign key references. */
-  expandedFrom?: ForeignKey;
   foreignKeys: ForeignKey[];
   /** Primary key of the row the value belongs to, as positions in each row. Missing when it can't be edited. */
   rowKey?: { column: string; index: number }[];
@@ -41,8 +39,6 @@ type Props = {
   filters?: Filter[];
   /** `live` while the filter is still being typed. */
   onFiltersChange?: (filters: Filter[], live: boolean) => void;
-  /** Columns without sort and filter buttons. */
-  canSortAndFilter?: (column: GridColumn) => boolean;
   onCellEdit?: (rowIndex: number, column: GridColumn, value: string | null) => Promise<void>;
   expanded?: string[][];
   onToggleExpand?: (path: string[]) => void;
@@ -115,7 +111,6 @@ export function ResultGrid({
   onSortChange,
   filters = [],
   onFiltersChange,
-  canSortAndFilter = () => true,
   onCellEdit,
   expanded = [],
   onToggleExpand,
@@ -227,14 +222,7 @@ export function ResultGrid({
           className="pointer-events-none fixed z-30 overflow-hidden rounded border border-brand-500/70 bg-brand-500/10 opacity-90 shadow-2xl shadow-ink-950/60"
         >
           <div className="truncate bg-ink-900/90 py-1 pr-1 pl-2 text-xs">
-            <div className="truncate font-medium text-ink-100">
-              {dragged.expandedFrom && (
-                <span className="font-normal text-brand-400/70">
-                  {dragged.expandedFrom.referencedTable}.
-                </span>
-              )}
-              {dragged.info.name}
-            </div>
+            <div className="truncate font-medium text-ink-100">{dragged.info.name}</div>
             <div className="truncate font-mono text-[11px] text-ink-500">{dragged.info.dataType}</div>
           </div>
         </div>
@@ -244,7 +232,7 @@ export function ResultGrid({
           <tr>
             <th className="border-r border-b border-ink-800 px-2 py-1" />
             {columns.map((gridColumn) => {
-              const { info: column, index, path, expandedFrom, foreignKeys } = gridColumn;
+              const { info: column, index, path, foreignKeys } = gridColumn;
               const filter = filters.find((f) => isColumn(f, gridColumn));
               const sortDirection =
                 sort && isColumn(sort, gridColumn) ? (sort.descending ? "desc" : "asc") : null;
@@ -252,20 +240,14 @@ export function ResultGrid({
                 <th
                   key={index}
                   data-column={index}
-                  title={expandedFrom && `Joined through ${path.join(" → ")}`}
                   style={widthStyle(gridColumn)}
                   onMouseDown={(e) => startMove(e, gridColumn)}
-                  className={`relative border-r border-b border-ink-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${expandedFrom ? "bg-brand-950/60" : ""} ${onMoveColumn ? "cursor-grab" : ""} ${drag?.from === index ? "opacity-50" : ""}`}
+                  className={`relative border-r border-b border-ink-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${onMoveColumn ? "cursor-grab" : ""} ${drag?.from === index ? "opacity-50" : ""}`}
                 >
                   <div className="flex items-center gap-3">
                     <div className="min-w-0 flex-1 overflow-hidden">
                       <div className="flex items-center gap-1 font-sans font-medium text-ink-100">
-                        {!expandedFrom && column.isPrimaryKey && <KeyIcon />}
-                        {expandedFrom && (
-                          <span className="font-normal text-brand-400/70">
-                            {expandedFrom.referencedTable}.
-                          </span>
-                        )}
+                        {column.isPrimaryKey && <KeyIcon />}
                         {column.name}
                       </div>
                       <div className="text-[11px] text-ink-500">{column.dataType}</div>
@@ -285,7 +267,7 @@ export function ResultGrid({
                             </HeaderButton>
                           );
                         })}
-                      {onSortChange && canSortAndFilter(gridColumn) && (
+                      {onSortChange && (
                         <HeaderButton
                           title="Sort"
                           onClick={() => onSortChange(nextSort(sort, gridColumn))}
@@ -293,7 +275,7 @@ export function ResultGrid({
                           <SortIcon direction={sortDirection} />
                         </HeaderButton>
                       )}
-                      {onFiltersChange && canSortAndFilter(gridColumn) && (
+                      {onFiltersChange && (
                         <HeaderButton
                           title={filter ? "Edit filter" : "Filter"}
                           onClick={() => setOpenFilter((open) => (open === index ? null : index))}
@@ -337,7 +319,7 @@ export function ResultGrid({
                 {firstRowNumber + i}
               </td>
               {columns.map((column) => {
-                const { info, index: j, expandedFrom, rowKey } = column;
+                const { info, index: j, rowKey } = column;
                 const value = row[j];
                 const editable = onCellEdit && rowKey?.every((k) => row[k.index] !== null);
                 return editable && editing?.row === i && editing.column === j ? (
@@ -359,7 +341,7 @@ export function ResultGrid({
                     title={value === null ? undefined : displayValue(value, info)}
                     style={widthStyle(column)}
                     onDoubleClick={editable ? () => setEditing({ row: i, column: j }) : undefined}
-                    className={`max-w-xs truncate border-r border-b border-ink-800/60 px-2 py-1 whitespace-nowrap ${expandedFrom ? "bg-brand-950/20" : ""}`}
+                    className={`max-w-xs truncate border-r border-b border-ink-800/60 px-2 py-1 whitespace-nowrap`}
                   >
                     {value === null ? (
                       <span className="text-ink-600 italic">NULL</span>

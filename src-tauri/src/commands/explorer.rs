@@ -2,6 +2,7 @@ use tauri::State;
 
 use crate::error::AppResult;
 use crate::pg::browse::{self, PageRequest, TablePage};
+use crate::pg::layout::{self, SavedLayout};
 use crate::pg::edit::{self, CellUpdate};
 use crate::pg::introspect::{self, TableColumn, TableInfo};
 use crate::pg::sql::TextRow;
@@ -34,13 +35,25 @@ pub async fn list_columns(
 pub async fn fetch_table_page(
     sessions: State<'_, Sessions>,
     connection_id: String,
-    schema: String,
-    table: String,
     mut request: PageRequest,
 ) -> AppResult<TablePage> {
     let client = sessions.client(&connection_id)?;
     request.limit = request.limit.clamp(1, MAX_PAGE_SIZE);
-    browse::fetch_page(&client, &schema, &table, &request).await
+    browse::fetch_page(&client, &request).await
+}
+
+/// The SQL a view saved with a layout instead of SQL stands for.
+#[tauri::command]
+#[specta::specta]
+pub async fn saved_layout_sql(
+    sessions: State<'_, Sessions>,
+    connection_id: String,
+    schema: String,
+    table: String,
+    layout: SavedLayout,
+) -> AppResult<String> {
+    let client = sessions.client(&connection_id)?;
+    layout::layout_sql(&client, &schema, &table, &layout).await
 }
 
 #[tauri::command]

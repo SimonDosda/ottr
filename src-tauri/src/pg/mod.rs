@@ -1,6 +1,7 @@
 pub mod browse;
 pub mod edit;
 pub mod introspect;
+pub mod layout;
 pub mod query;
 pub mod sql;
 

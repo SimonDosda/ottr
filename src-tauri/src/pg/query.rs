@@ -105,10 +105,9 @@ pub async fn base(client: &Client, sql: &str, paging: &str) -> AppResult<Base> {
         exprs: internal.iter().map(|c| format!("{BASE}.{c}")).collect(),
         order: vec![format!("{BASE}.{}", quote_ident(ROW))],
         source: format!("{SOURCE}{query}\n) AS q\n{paging}) AS q) AS {BASE}({names})"),
-        paged: true,
         columns,
         foreign_keys,
-        query: Some(user),
+        query: user,
         origins: column_origins,
     })
 }
