@@ -22,7 +22,7 @@ Connect, browse schemas, explore table data and edit values.
 
 ## Install
 
-Download the installer for your system from the [latest release](https://github.com/SimonDosda/ottr/releases/latest):
+Download OTTR from **[simondosda.github.io/ottr](https://simondosda.github.io/ottr/)**, or pick the installer for your system from the [latest release](https://github.com/SimonDosda/ottr/releases/latest):
 
 - **macOS**: the `.dmg` for Apple Silicon (`aarch64`) or Intel (`x64`).
 - **Windows**: the `.msi` or the `-setup.exe`.
@@ -110,6 +110,7 @@ Follows the OTTR brand brief: Deep Navy `#1F2D55`, Clear Blue `#4385C5`, Soft Sk
 - **Theme tokens** live in `src/index.css`. Use `ink-*` for neutrals, `brand-*` for the accent, and `danger-*`, `success-*` and `key` for status. Every token follows the system appearance, so a class like `bg-ink-950` is the app background in both light and dark mode.
 - **The otter** (`src/assets/otter.svg`) appears in empty states only; the rest of the UI stays restrained.
 - **App icons** are generated from `app-icon.svg` with `npx tauri icon app-icon.svg`.
+- **The website** is the static page in `docs/`, served by GitHub Pages from the `main` branch. Its download button reads the latest release from the GitHub API, so it needs no change when you publish a new version. `docs/icon.svg` and `docs/otter.svg` are copies of the app's artwork.
 
 ## Development notes
 
