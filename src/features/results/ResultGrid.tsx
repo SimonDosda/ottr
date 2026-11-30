@@ -55,8 +55,8 @@ type Box = { left: number; top: number; width: number; height: number };
 
 type ColumnDrag = {
   from: number;
-  /** The column the dragged one would land next to, if any. */
-  over: number | null;
+  /** The column the dragged one would land next to. */
+  over: number;
   before: boolean;
   /** Where the dragged column's ghost starts, in viewport pixels. It then follows the mouse. */
   ghost: Box;
@@ -137,13 +137,18 @@ export function ResultGrid({
 
   /**
    * A header only starts moving once the mouse has gone a few pixels, so clicks still work.
-   * The ghost is moved directly, and the grid only re-renders when the drop position changes.
+   * The drop position only depends on the mouse's x, so it keeps following when the mouse drifts
+   * off the header row. The ghost is moved directly, and the grid only re-renders when the drop
+   * position changes.
    */
   const startMove = (e: MouseEvent<HTMLElement>, column: GridColumn) => {
     if (!onMoveColumn || e.button !== 0) return;
     if ((e.target as HTMLElement).closest("button, input, select, textarea, form")) return;
     e.preventDefault();
     const startX = e.clientX;
+    const headers = [
+      ...e.currentTarget.parentElement!.querySelectorAll<HTMLElement>("th[data-column]"),
+    ];
     const header = e.currentTarget.getBoundingClientRect();
     const table = e.currentTarget.closest("table")!.getBoundingClientRect();
     const top = header.top;
@@ -155,24 +160,23 @@ export function ResultGrid({
         const left = header.left + move.clientX - startX;
         if (ghostRef.current) ghostRef.current.style.left = `${left}px`;
 
-        const th = document
-          .elementFromPoint(move.clientX, move.clientY)
-          ?.closest<HTMLElement>("th[data-column]");
-        const rect = th?.getBoundingClientRect();
-        const over = th ? Number(th.dataset.column) : (target?.over ?? null);
-        const before = rect ? move.clientX < rect.left + rect.width / 2 : (target?.before ?? true);
+        const th =
+          headers.find((h) => move.clientX < h.getBoundingClientRect().right) ??
+          headers[headers.length - 1];
+        const rect = th.getBoundingClientRect();
+        const over = Number(th.dataset.column);
+        const before = move.clientX < rect.left + rect.width / 2;
         if (target && target.over === over && target.before === before) return;
 
-        const line =
-          rect && over !== column.index
-            ? { left: (before ? rect.left : rect.right) - 1, top, width: 3, height }
-            : (target?.line ?? null);
         target = {
           from: column.index,
           over,
           before,
           ghost: { left, top: top + LIFT, width: header.width, height: height - LIFT },
-          line: over === column.index ? null : line,
+          line:
+            over === column.index
+              ? null
+              : { left: (before ? rect.left : rect.right) - 1, top, width: 3, height },
         };
         setDrag(target);
       },
