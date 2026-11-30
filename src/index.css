@@ -39,6 +39,24 @@
 
   --color-success-300: light-dark(#1d7a55, #8ee0bc);
   --color-success-950: light-dark(#e3f6ec, #0d2e26);
+
+  --animate-loading-bar:
+    loading-bar-in 150ms 200ms both, loading-bar-slide 1.1s 200ms ease-in-out infinite;
+
+  @keyframes loading-bar-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes loading-bar-slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
 }
 
 :root {

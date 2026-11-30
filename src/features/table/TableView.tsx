@@ -307,7 +307,12 @@ export function TableView({ table }: { table: SelectedTable }) {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 border-b border-ink-800 px-4 py-2">
+      <header className="relative flex items-center gap-3 border-b border-ink-800 px-4 py-2">
+        {load.status === "loading" && (
+          <div className="pointer-events-none absolute inset-x-0 -bottom-px h-0.5 overflow-hidden">
+            <div className="h-full w-1/3 animate-loading-bar bg-brand-500" />
+          </div>
+        )}
         <h1
           className="truncate font-medium text-ink-100"
           title={table.view && `${table.schema}.${table.name}`}
@@ -368,7 +373,6 @@ export function TableView({ table }: { table: SelectedTable }) {
           </div>
         )}
         <div className="flex-1" />
-        {load.status === "loading" && <span className="text-xs text-ink-500">Loading…</span>}
         {page && (
           <span className="text-xs text-ink-400 tabular-nums">
             {rowCount === 0 ? "No rows" : `Rows ${offset + 1}–${offset + rowCount}`}
@@ -416,7 +420,15 @@ export function TableView({ table }: { table: SelectedTable }) {
         </p>
       )}
 
-      <div className="flex-1 overflow-auto">
+      <div
+        className={`flex-1 overflow-auto transition-opacity ${load.status === "loading" ? "opacity-60 delay-200" : ""}`}
+      >
+        {load.status === "loading" && !page && (
+          <div className="flex h-full animate-[loading-bar-in_150ms_200ms_both] items-center justify-center gap-2 text-xs text-ink-400">
+            <span className="size-3 animate-spin rounded-full border-2 border-ink-700 border-t-brand-500" />
+            Running query…
+          </div>
+        )}
         {visibleColumns.length > 0 && (
           <ResultGrid
             columns={visibleColumns}
