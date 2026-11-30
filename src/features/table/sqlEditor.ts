@@ -34,7 +34,7 @@ const tableKey = (schema: string, table: string) => `${schema}\0${table}`;
 
 export function sqlLanguage(columns: TableColumn[]) {
   const schema: Record<string, Record<string, Completion[]>> = {};
-  const unqualified = new Map<string, Completion[]>();
+  const columnsByTable = new Map<string, Completion[]>();
   for (const { schema: name, table, name: column, dataType } of columns) {
     const completion = {
       label: column,
@@ -44,12 +44,12 @@ export function sqlLanguage(columns: TableColumn[]) {
     };
     ((schema[escapeDots(name)] ??= {})[escapeDots(table)] ??= []).push(completion);
     const key = tableKey(name, table);
-    if (!unqualified.has(key)) unqualified.set(key, []);
-    unqualified.get(key)!.push({ ...completion, detail: `${dataType} · ${table}` });
+    if (!columnsByTable.has(key)) columnsByTable.set(key, []);
+    columnsByTable.get(key)!.push(completion);
   }
   const completions = completeSql(
     { dialect: PostgreSQL, schema: schema as SQLNamespace, defaultSchema: DEFAULT_SCHEMA },
-    unqualified,
+    columnsByTable,
   );
   return new LanguageSupport(
     PostgreSQL.language,
@@ -63,7 +63,10 @@ export function sqlLanguage(columns: TableColumn[]) {
  * Keywords are left out after a qualifier (`alias.`, `schema.`), and the columns of the
  * statement's tables are offered without one.
  */
-function completeSql(config: SQLConfig, unqualified: Map<string, Completion[]>): CompletionSource {
+function completeSql(
+  config: SQLConfig,
+  columnsByTable: Map<string, Completion[]>,
+): CompletionSource {
   const fromSchema = schemaCompletionSource(config);
   const fromKeywords = keywordCompletionSource(PostgreSQL, true);
 
@@ -86,8 +89,7 @@ function completeSql(config: SQLConfig, unqualified: Map<string, Completion[]>):
     };
     if (names) add(names.options, false);
     if (!qualified) {
-      for (const key of statementTables(context.state, context.pos))
-        add(unqualified.get(key) ?? [], false);
+      add(statementColumns(statementTables(context.state, context.pos), columnsByTable), false);
       if (keywords?.from === from) add(keywords.options, true);
     }
     if (ranked.length === 0) return null;
@@ -109,6 +111,32 @@ function completeSql(config: SQLConfig, unqualified: Map<string, Completion[]>):
       },
     };
   };
+}
+
+/**
+ * Columns of the statement's tables, inserted with their table's alias or name when another
+ * table of the statement has a column of the same name.
+ */
+function statementColumns(tables: TableReference[], columnsByTable: Map<string, Completion[]>) {
+  const columns = tables.flatMap((table) =>
+    (columnsByTable.get(table.key) ?? []).map((column) => ({ table, column })),
+  );
+  const shared = new Set<string>();
+  const seen = new Set<string>();
+  for (const { column } of columns) {
+    if (seen.has(column.label)) shared.add(column.label);
+    seen.add(column.label);
+  }
+  return columns.map(({ table, column }): Completion => {
+    const qualifier = table.alias ?? quoteIdentifier(table.name) ?? table.name;
+    return {
+      ...column,
+      apply: shared.has(column.label)
+        ? `${qualifier}.${column.apply ?? column.label}`
+        : column.apply,
+      detail: `${column.detail} · ${table.name}${table.alias ? ` ${table.alias}` : ""}`,
+    };
+  });
 }
 
 function findMatch(label: string, typed: string) {
@@ -177,27 +205,40 @@ const WITHIN_TABLES = new Set(
   "as only lateral natural cross inner outer left right full".split(" "),
 );
 
-/** The `tableKey` of every table the statement under `pos` reads or writes. */
-function statementTables(state: EditorState, pos: number): Set<string> {
+type TableReference = { key: string; name: string; alias: string | null };
+
+/** The tables the statement under `pos` reads or writes, each once per alias. */
+function statementTables(state: EditorState, pos: number): TableReference[] {
   let statement: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1);
   while (statement && statement.name !== "Statement") statement = statement.parent;
   statement ??= syntaxTree(state).topNode.childBefore(pos);
-  const tables = new Set<string>();
-  if (statement?.name !== "Statement") return tables;
+  if (statement?.name !== "Statement") return [];
 
+  const tables: TableReference[] = [];
   let inTables = false;
+  let awaitingAlias: TableReference | null = null;
   for (let node = statement.firstChild; node; node = node.nextSibling) {
     if (node.name === "Keyword") {
       const word = state.sliceDoc(node.from, node.to).toLowerCase();
+      if (word === "as") continue;
+      awaitingAlias = null;
       if (STARTS_TABLES.has(word)) inTables = true;
       else if (!WITHIN_TABLES.has(word)) inTables = false;
+    } else if (inTables && awaitingAlias && /^(Quoted)?Identifier$/.test(node.name)) {
+      awaitingAlias.alias = state.sliceDoc(node.from, node.to);
+      awaitingAlias = null;
     } else if (inTables && /Identifier$/.test(node.name)) {
       const path = identifierPath(state, node);
-      if (path.length === 1) tables.add(tableKey(DEFAULT_SCHEMA, path[0]));
-      else if (path.length === 2) tables.add(tableKey(path[0], path[1]));
+      const [schema, name] = path.length === 1 ? [DEFAULT_SCHEMA, path[0]] : path;
+      awaitingAlias = path.length <= 2 ? { key: tableKey(schema, name), name, alias: null } : null;
+      if (awaitingAlias) tables.push(awaitingAlias);
+    } else {
+      awaitingAlias = null;
     }
   }
-  return tables;
+  return tables.filter(
+    (table, i) => tables.findIndex((t) => t.key === table.key && t.alias === table.alias) === i,
+  );
 }
 
 function identifierPath(state: EditorState, node: SyntaxNode): string[] {
