@@ -6,7 +6,9 @@ import {
   type ColumnWidth,
   type Filter,
   type ForeignKey,
+  type SavedView,
   type Sort,
+  type TableColumn,
   type TablePage,
 } from "../../bindings";
 import { useExplorer, type SelectedTable } from "../../stores/explorer";
@@ -18,7 +20,7 @@ import {
   startsWith,
   type GridColumn,
 } from "../results/ResultGrid";
-import { arrange, moveColumn } from "./columnLayout";
+import { arrange } from "./columnLayout";
 import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
 import { SqlPanel } from "./SqlPanel";
@@ -44,39 +46,29 @@ type Load =
 
 /** The part of each row that comes from one table: the table itself, or one expansion. */
 type Segment = {
-  schema: string;
-  table: string;
   path: string[];
   start: number;
   columns: ColumnInfo[];
-  key: { column: string; index: number }[];
   /** Foreign keys of the segment's table. */
   foreignKeys: ForeignKey[];
   /** The foreign key this segment was expanded from. */
   expandedFrom?: ForeignKey;
 };
 
-function segments(page: TablePage, table: SelectedTable): Segment[] {
-  const segment = (start: number, fields: Omit<Segment, "start" | "key">): Segment => ({
+function segments(page: TablePage): Segment[] {
+  const segment = (start: number, fields: Omit<Segment, "start">): Segment => ({
     ...fields,
     start,
-    key: fields.columns.flatMap((c, i) =>
-      c.isPrimaryKey ? [{ column: c.name, index: start + i }] : [],
-    ),
   });
   let start = page.columns.length;
   return [
     segment(0, {
-      schema: table.schema,
-      table: table.name,
       path: [],
       columns: page.columns,
       foreignKeys: page.foreignKeys,
     }),
     ...page.expansions.map((expansion) => {
       const joined = segment(start, {
-        schema: expansion.foreignKey.referencedSchema,
-        table: expansion.foreignKey.referencedTable,
         path: expansion.path,
         columns: expansion.columns,
         foreignKeys: expansion.foreignKeys,
@@ -93,8 +85,8 @@ function isChild(child: Segment, parent: Segment) {
 }
 
 /** Each expansion's columns go right after the last column of its foreign key. */
-function gridColumns(page: TablePage, table: SelectedTable): GridColumn[] {
-  const all = segments(page, table);
+function gridColumns(page: TablePage): GridColumn[] {
+  const all = segments(page);
   const place = (segment: Segment): GridColumn[] => {
     const position = new Map(segment.columns.map((c, i) => [c.name, i]));
     const after = (fk: ForeignKey) => Math.max(...fk.columns.map((c) => position.get(c)!));
@@ -106,7 +98,6 @@ function gridColumns(page: TablePage, table: SelectedTable): GridColumn[] {
         path: segment.path,
         expandedFrom: segment.expandedFrom,
         foreignKeys: segment.foreignKeys.filter((fk) => fk.columns.includes(info.name)),
-        rowKey: segment.key.length > 0 ? segment.key : undefined,
       },
       ...children.filter((child) => after(child.expandedFrom!) === i).flatMap(place),
     ]);
@@ -114,15 +105,71 @@ function gridColumns(page: TablePage, table: SelectedTable): GridColumn[] {
   return place(all[0]);
 }
 
+/** The table with all its columns, ordered by its primary key so pages and edited rows stay put. */
+function tableSql(table: SelectedTable, columns: TableColumn[]) {
+  const key = columns.filter((c) => c.isPrimaryKey).map((c) => sqlEdits.quoteIdent(c.name));
+  const from = `${sqlEdits.quoteIdent(table.schema)}.${sqlEdits.quoteIdent(table.name)}`;
+  const list = columns.map((c) => sqlEdits.quoteIdent(c.name)).join(",\n  ");
+  return `SELECT\n  ${list}\nFROM ${from}${key.length > 0 ? `\nORDER BY ${key.join(", ")}` : ""}`;
+}
+
+/**
+ * The SQL a view saved with filters, sort, expansions and column layout instead of SQL stands
+ * for, as the backend builds it from them.
+ */
+async function savedLayoutSql(table: SelectedTable) {
+  const view = table.view;
+  const page = await commands.fetchTablePage(table.connectionId, table.schema, table.name, {
+    filters: view?.filters ?? [],
+    sort: view?.sort ?? null,
+    expand: view?.expand ?? [],
+    sql: null,
+    offset: 0,
+    limit: 1,
+  });
+  const shown = arrange(gridColumns(page), view?.order ?? []).filter(
+    (c) => !(view?.hidden ?? []).some((h) => isColumn(h, c)),
+  );
+  return `SELECT\n  ${shown.map((c) => page.select[c.index]).join(",\n  ")}\n${page.from}`;
+}
+
+const hasSavedLayout = (view: SavedView | undefined) =>
+  !!view &&
+  (view.filters.length > 0 ||
+    view.sort !== null ||
+    view.expand.length > 0 ||
+    (view.order ?? []).length > 0 ||
+    (view.hidden ?? []).length > 0);
+
+/** The SQL a table or a view without its own SQL opens with. */
+async function startingSql(
+  table: SelectedTable,
+  loadColumns: (connectionId: string) => Promise<void>,
+) {
+  if (!hasSavedLayout(table.view)) {
+    await loadColumns(table.connectionId);
+    const columns = (useExplorer.getState().columns[table.connectionId] ?? []).filter(
+      (c) => c.schema === table.schema && c.table === table.name,
+    );
+    if (columns.length > 0) return tableSql(table, columns);
+  }
+  return savedLayoutSql(table);
+}
+
+/**
+ * The SQL is the only description of what the grid shows: its tools (sort, filters, moving and
+ * hiding columns, expanding foreign keys) edit it, and its markers are read back from it.
+ */
 export function TableView({ table }: { table: SelectedTable }) {
   const [offset, setOffset] = useState(0);
-  const [sort, setSort] = useState<Sort | null>(table.view?.sort ?? null);
-  const [filters, setFilters] = useState<Filter[]>(table.view?.filters ?? []);
-  const [expand, setExpand] = useState<string[][]>(table.view?.expand ?? []);
-  const [hidden, setHidden] = useState<ColumnRef[]>(table.view?.hidden ?? []);
-  const [order, setOrder] = useState<ColumnRef[]>(table.view?.order ?? []);
+  /** Columns of expansions saved on top of a view's SQL, which aren't in the SQL itself. */
+  const [hidden, setHidden] = useState<ColumnRef[]>(
+    table.view?.sql ? (table.view.hidden ?? []) : [],
+  );
   const [widths, setWidths] = useState<ColumnWidth[]>(table.view?.widths ?? []);
+  /** Missing while the SQL a table opens with is worked out. */
   const [sql, setSql] = useState<string | null>(table.view?.sql ?? null);
+  /** Foreign keys expanded on top of the SQL by views saved before expansions were joins. */
   const [sqlExpand, setSqlExpand] = useState<string[][]>(table.view?.sqlExpand ?? []);
   const [showingSql, setShowingSql] = useState(!!table.view?.sql);
   const [savingView, setSavingView] = useState(false);
@@ -130,10 +177,6 @@ export function TableView({ table }: { table: SelectedTable }) {
   const saveView = useExplorer((s) => s.saveView);
   const columnCache = useExplorer((s) => s.columns[table.connectionId]);
   const loadColumns = useExplorer((s) => s.loadColumns);
-
-  useEffect(() => {
-    if (sql !== null && !columnCache) void loadColumns(table.connectionId);
-  }, [sql, columnCache, loadColumns, table.connectionId]);
   const [columns, setColumns] = useState<GridColumn[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState<Load>({ status: "loading", page: null });
@@ -141,29 +184,37 @@ export function TableView({ table }: { table: SelectedTable }) {
   const live = useRef(false);
   /** An edit changed the query's columns: until it runs, columns can't be matched to the SQL. */
   const [columnsChanging, setColumnsChanging] = useState(false);
-  /** Columns removed from custom SQL with the grid, as they were written, to add them back. */
+  /** Columns removed from the SQL with the grid, as they were written, to add them back. */
   const [removed, setRemoved] = useState<{ ref: ColumnRef; text: string }[]>([]);
   const [editError, setEditError] = useState<string | null>(null);
   /** The SQL the shown page was read with, which its columns match. */
   const [pageSql, setPageSql] = useState<string | null>(null);
 
-  /**
-   * Custom SQL has its own expansions, applied on top of it. Its sort, filters and column order
-   * are its own text, which the grid's tools edit.
-   */
-  const custom = sql !== null;
-  const joined = custom ? sqlExpand : expand;
-  const setJoined = custom ? setSqlExpand : setExpand;
+  useEffect(() => {
+    if (!columnCache) void loadColumns(table.connectionId);
+  }, [columnCache, loadColumns, table.connectionId]);
 
   useEffect(() => {
+    if (sql !== null) return;
+    let stale = false;
+    startingSql(table, loadColumns)
+      .then((text) => !stale && setSql(text))
+      .catch((e) => !stale && setLoad({ status: "error", error: String(e) }));
+    return () => {
+      stale = true;
+    };
+  }, [table, sql, loadColumns]);
+
+  useEffect(() => {
+    if (sql === null) return;
     let stale = false;
     setLoad((prev) => ({ status: "loading", page: prev.status === "error" ? null : prev.page }));
     const run = () =>
       commands
         .fetchTablePage(table.connectionId, table.schema, table.name, {
-          filters: sql === null ? filters : [],
-          sort: sql === null ? sort : null,
-          expand: joined,
+          filters: [],
+          sort: null,
+          expand: sqlExpand,
           sql,
           offset,
           limit: PAGE_SIZE,
@@ -171,7 +222,7 @@ export function TableView({ table }: { table: SelectedTable }) {
         .then((page) => {
           if (stale) return;
           setLoad({ status: "ready", page });
-          setColumns(gridColumns(page, table));
+          setColumns(gridColumns(page));
           setPageSql(sql);
         })
         .catch((e) => !stale && setLoad({ status: "error", error: String(e) }))
@@ -182,18 +233,7 @@ export function TableView({ table }: { table: SelectedTable }) {
       stale = true;
       clearTimeout(timer);
     };
-  }, [table, filters, sort, joined, sql, offset, reloadKey]);
-
-  const changeSort = (next: Sort | null) => {
-    setSort(next);
-    setOffset(0);
-  };
-
-  const changeFilters = (next: Filter[], isLive = false) => {
-    live.current = isLive;
-    setFilters(next);
-    setOffset(0);
-  };
+  }, [table, sqlExpand, sql, offset, reloadKey]);
 
   const saveAsView = (name: string, asNew: boolean) =>
     saveView({
@@ -202,37 +242,15 @@ export function TableView({ table }: { table: SelectedTable }) {
       name,
       schema: table.schema,
       table: table.name,
-      filters,
-      sort,
-      expand,
+      filters: [],
+      sort: null,
+      expand: [],
       hidden,
-      order,
+      order: [],
       widths,
       sql,
       sqlExpand,
     });
-
-  /**
-   * Collapsing an expansion also collapses the ones inside it, and drops their sort, filters and
-   * column layout.
-   */
-  const toggleExpand = (path: string[]) => {
-    if (custom && path.length === 1 && !sqlExpand.some((p) => samePath(p, path))) {
-      void toggleJoin(path[0]);
-      return;
-    }
-    if (!joined.some((p) => samePath(p, path))) {
-      setJoined([...joined, path]);
-      return;
-    }
-    const inside = (target: { path?: string[] }) => startsWith(target.path ?? [], path);
-    setJoined(joined.filter((p) => !startsWith(p, path)));
-    if (sort && inside(sort)) changeSort(null);
-    if (filters.some(inside)) changeFilters(filters.filter((f) => !inside(f)));
-    setHidden(hidden.filter((h) => !inside(h)));
-    setOrder(order.filter((o) => !inside(o)));
-    setWidths(widths.filter((w) => !inside(w)));
-  };
 
   const page = load.status === "error" ? null : load.page;
   const rowCount = page?.rows.length ?? 0;
@@ -250,7 +268,7 @@ export function TableView({ table }: { table: SelectedTable }) {
     }
   };
 
-  /** Applies an edit the grid's tools make to the custom SQL, and runs it. */
+  /** Applies an edit the grid's tools make to the SQL, and runs it. */
   const editSql = (
     edit: (text: string) => string,
     { changesColumns = false, isLive = false } = {},
@@ -265,28 +283,28 @@ export function TableView({ table }: { table: SelectedTable }) {
     return true;
   };
 
-  const sqlSort = ((): Sort | null => {
+  const sort = ((): Sort | null => {
     const read = sql !== null && page ? sqlEdits.readSort(sql, names) : null;
     return read && { column: names[read.index], path: [], descending: read.descending };
   })();
 
-  const sqlFilters: Filter[] =
+  const filters: Filter[] =
     sql !== null && page
       ? sqlEdits
           .readFilters(sql, names)
           .map(({ index, filter }) => ({ column: names[index], path: [], ...filter }))
       : [];
 
-  const sortSql = (next: Sort | null) => {
-    const target = next ?? sqlSort;
+  const sortBy = (next: Sort | null) => {
+    const target = next ?? sort;
     if (!target) return;
     const index = names.indexOf(target.column);
     editSql((text) => sqlEdits.setSort(text, names, index, next ? next.descending : null));
   };
 
-  const filterSql = (next: Filter[], isLive = false) => {
-    const changed = [...new Set([...sqlFilters, ...next].map((f) => f.column))].filter((name) => {
-      const before = sqlFilters.find((f) => f.column === name);
+  const filterBy = (next: Filter[], isLive = false) => {
+    const changed = [...new Set([...filters, ...next].map((f) => f.column))].filter((name) => {
+      const before = filters.find((f) => f.column === name);
       const after = next.find((f) => f.column === name);
       return before?.operator !== after?.operator || before?.value !== after?.value;
     });
@@ -304,7 +322,7 @@ export function TableView({ table }: { table: SelectedTable }) {
   const sqlJoins =
     sql !== null && page ? joinedKeys(sql, names, page.foreignKeys).map((name) => [name]) : [];
 
-  /** Expanding a foreign key of custom SQL joins its table in the SQL; collapsing removes it. */
+  /** Expanding a foreign key joins its table in the SQL; collapsing removes it. */
   const toggleJoin = async (name: string) => {
     const key = page?.foreignKeys.find((fk) => fk.name === name);
     if (!key) return;
@@ -321,17 +339,30 @@ export function TableView({ table }: { table: SelectedTable }) {
     editSql((text) => addJoin(text, names, key, tableColumns), { changesColumns: true });
   };
 
-  const currentSort = custom ? sqlSort : sort;
-  const currentFilters = custom ? sqlFilters : filters;
-  const sortBy = custom ? sortSql : changeSort;
-  const filterBy = custom ? filterSql : changeFilters;
+  /** Expansions saved on top of the SQL toggle as before, and their columns are only hidden. */
+  const toggleExpand = (path: string[]) => {
+    const saved = sqlExpand.some((p) => samePath(p, path));
+    if (path.length === 1 && !saved) {
+      void toggleJoin(path[0]);
+      return;
+    }
+    if (!saved) {
+      setSqlExpand([...sqlExpand, path]);
+      return;
+    }
+    const inside = (target: { path?: string[] }) => startsWith(target.path ?? [], path);
+    setSqlExpand(sqlExpand.filter((p) => !startsWith(p, path)));
+    setHidden(hidden.filter((h) => !inside(h)));
+    setWidths(widths.filter((w) => !inside(w)));
+  };
 
-  /** A column of custom SQL is removed from it; dropping it also drops expansions through it. */
+  /** A column of the SQL is removed from it; dropping it also drops expansions through it. */
   const hideColumn = (column: GridColumn) => {
-    if (!custom || !isOwnColumn(column)) {
+    if (!isOwnColumn(column)) {
       setHidden([...hidden, { column: column.info.name, path: column.path }]);
       return;
     }
+    if (sql === null) return;
     const text = attempt(() => sqlEdits.columnText(sql, names, column.index));
     const edited =
       text !== null &&
@@ -368,25 +399,19 @@ export function TableView({ table }: { table: SelectedTable }) {
 
   const hiddenColumns = [...hidden, ...removed.map((r) => r.ref)];
 
-  const arranged = arrange(columns, custom ? [] : order);
+  const targets = page && pageSql ? editTargets(pageSql, names, page.origins) : [];
 
-  const targets = custom && page && pageSql ? editTargets(pageSql, names, page.origins) : [];
-
-  /** Custom SQL's own columns are edited in the table they come from, when its key is shown. */
-  const visibleColumns = arranged
+  /** The SQL's own columns are edited in the table they come from, when its key is shown. */
+  const visibleColumns = columns
     .filter((c) => !hidden.some((h) => isColumn(h, c)))
     .map((c) => ({
       ...c,
       width: widths.find((w) => isColumn(w, c))?.width,
-      ...(custom && { rowKey: isOwnColumn(c) ? targets[c.index]?.key : undefined }),
+      rowKey: isOwnColumn(c) ? targets[c.index]?.key : undefined,
     }));
 
-  /** Custom SQL's own columns are moved in its SELECT list. */
+  /** Columns are moved in the SELECT list. */
   const changeOrder = (column: GridColumn, target: GridColumn, before: boolean) => {
-    if (!custom) {
-      setOrder(moveColumn(arranged, column, target, before));
-      return;
-    }
     if (!isOwnColumn(column) || !isOwnColumn(target)) return;
     const others = names.map((_, i) => i).filter((i) => i !== column.index);
     const to = others.indexOf(target.index) + (before ? 0 : 1);
@@ -406,19 +431,12 @@ export function TableView({ table }: { table: SelectedTable }) {
     return fk ? `${fk.referencedTable}.${target.column}` : target.column;
   };
 
-  /** What the grid shows: the visible columns, in their order. */
-  const generatedSql =
-    sql === null && page
-      ? `SELECT\n  ${visibleColumns.map((c) => page.select[c.index]).join(",\n  ")}\n${page.from}`
-      : null;
-
   /**
-   * Running the query unchanged only reloads, so the generated one keeps its column tools.
-   * Running new SQL drops the expansions applied on top of the previous one, whose foreign keys
-   * it may no longer have.
+   * Running the query unchanged only reloads. Running new SQL drops the expansions saved on top
+   * of the previous one, whose foreign keys it may no longer have.
    */
   const runSql = (text: string) => {
-    if (text.trim() === (sql ?? generatedSql)?.trim()) {
+    if (text.trim() === sql?.trim()) {
       setReloadKey((k) => k + 1);
       return;
     }
@@ -430,13 +448,10 @@ export function TableView({ table }: { table: SelectedTable }) {
     setReloadKey((k) => k + 1);
   };
 
-  const resetSql = () => {
-    setSql(null);
-    setRemoved([]);
-    setOffset(0);
-  };
-
-  const panelSql = sql ?? generatedSql;
+  const resetSql = () =>
+    startingSql({ ...table, view: undefined }, loadColumns).then(runSql, (e) =>
+      setEditError(String(e)),
+    );
 
   /**
    * Updates the table row the cell comes from, then that row's values wherever the page shows it:
@@ -477,54 +492,6 @@ export function TableView({ table }: { table: SelectedTable }) {
     );
   };
 
-  /**
-   * Every copy of the edited row on the page is updated: the same referenced row often appears
-   * on many rows, and a table can show up more than once (two foreign keys to it, or to itself).
-   * A key change can cascade or repoint an expansion, so the page is reloaded instead.
-   */
-  const editCell = async (rowIndex: number, column: GridColumn, value: string | null) => {
-    if (load.status !== "ready" || !column.rowKey) return;
-    const { page } = load;
-    const row = page.rows[rowIndex];
-    const fk = column.expandedFrom;
-    const schema = fk?.referencedSchema ?? table.schema;
-    const name = fk?.referencedTable ?? table.name;
-    const keyValues = column.rowKey.map((k) => row[k.index]);
-    const updated = await commands.updateCell(table.connectionId, schema, name, {
-      key: column.rowKey.map((k, i) => ({ column: k.column, value: keyValues[i] ?? "" })),
-      column: column.info.name,
-      value,
-    });
-
-    const all = segments(page, table);
-    const isTarget = (s: Segment) => s.schema === schema && s.table === name;
-    const changesKey = all.some(
-      (s) =>
-        (isTarget(s) && s.expandedFrom?.referencedColumns.includes(column.info.name)) ||
-        (s.expandedFrom?.columns.includes(column.info.name) &&
-          all.some((parent) => isChild(s, parent) && isTarget(parent))),
-    );
-    if (changesKey) {
-      setReloadKey((k) => k + 1);
-      return;
-    }
-
-    const copies = all.filter(isTarget);
-    const replaceCopies = (r: (string | null)[]) =>
-      copies.reduce(
-        (r, s) =>
-          s.key.length > 0 && s.key.every((k, i) => r[k.index] === keyValues[i])
-            ? [...r.slice(0, s.start), ...updated, ...r.slice(s.start + updated.length)]
-            : r,
-        r,
-      );
-    setLoad((prev) =>
-      prev.status === "ready"
-        ? { ...prev, page: { ...prev.page, rows: prev.page.rows.map(replaceCopies) } }
-        : prev,
-    );
-  };
-
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="relative flex items-center gap-3 border-b border-ink-800 px-4 py-2">
@@ -546,31 +513,22 @@ export function TableView({ table }: { table: SelectedTable }) {
             </>
           )}
         </h1>
-        {sql !== null && (
-          <button
-            onClick={resetSql}
-            title="Reset to the generated SQL"
-            className="shrink-0 rounded bg-brand-950 px-2 py-0.5 text-xs text-brand-300 hover:bg-brand-900"
-          >
-            Custom SQL ×
-          </button>
-        )}
-        {currentSort && (
+        {sort && (
           <button
             onClick={() => sortBy(null)}
             title="Clear sort"
             className="shrink-0 rounded bg-ink-800 px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-700"
           >
-            Sorted by {columnLabel(currentSort)} {currentSort.descending ? "↓" : "↑"} ×
+            Sorted by {columnLabel(sort)} {sort.descending ? "↓" : "↑"} ×
           </button>
         )}
-        {currentFilters.length > 0 && (
+        {filters.length > 0 && (
           <button
             onClick={() => filterBy([])}
-            title={currentFilters.map(columnLabel).join(", ")}
+            title={filters.map(columnLabel).join(", ")}
             className="shrink-0 rounded bg-brand-950 px-2 py-0.5 text-xs text-brand-300 hover:bg-brand-900"
           >
-            {currentFilters.length === 1 ? "1 filter" : `${currentFilters.length} filters`} ×
+            {filters.length === 1 ? "1 filter" : `${filters.length} filters`} ×
           </button>
         )}
         {hiddenColumns.length > 0 && (
@@ -633,14 +591,8 @@ export function TableView({ table }: { table: SelectedTable }) {
         </div>
       </header>
 
-      {showingSql && panelSql !== null && (
-        <SqlPanel
-          connectionId={table.connectionId}
-          sql={panelSql}
-          isCustom={sql !== null}
-          onRun={runSql}
-          onReset={resetSql}
-        />
+      {showingSql && sql !== null && (
+        <SqlPanel connectionId={table.connectionId} sql={sql} onRun={runSql} onReset={resetSql} />
       )}
 
       {editError && (
@@ -669,13 +621,13 @@ export function TableView({ table }: { table: SelectedTable }) {
             columns={visibleColumns}
             rows={page?.rows ?? []}
             firstRowNumber={offset + 1}
-            sort={currentSort}
+            sort={sort}
             onSortChange={sortBy}
-            filters={currentFilters}
+            filters={filters}
             onFiltersChange={filterBy}
-            canSortAndFilter={custom ? isOwnColumn : undefined}
-            onCellEdit={load.status === "ready" ? (custom ? editSqlCell : editCell) : undefined}
-            expanded={custom ? [...sqlExpand, ...sqlJoins] : expand}
+            canSortAndFilter={isOwnColumn}
+            onCellEdit={load.status === "ready" ? editSqlCell : undefined}
+            expanded={[...sqlExpand, ...sqlJoins]}
             onToggleExpand={toggleExpand}
             onHideColumn={hideColumn}
             onMoveColumn={changeOrder}

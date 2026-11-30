@@ -130,6 +130,24 @@ WHERE company = 'AB'
 ORDER BY value DESC`);
   });
 
+  test("joins written by the old generator are recognized and removed", () => {
+    const sql = `SELECT
+  t."entity_id",
+  e0."name" AS "entity.name",
+  t."company"
+FROM "public"."customer_datapoint" AS t
+LEFT JOIN "public"."entity" AS e0 ON t."entity_id" = e0."id"
+WHERE e0."name" = 'x'
+ORDER BY t."company" ASC, t."id"`;
+    const generated = ["entity_id", "entity.name", "company"];
+    expect(joinedKeys(sql, generated, [entityKey])).toEqual([entityKey.name]);
+    expect(removeJoin(sql, generated, entityKey)).toBe(`SELECT
+  t."entity_id",
+  t."company"
+FROM "public"."customer_datapoint" AS t
+ORDER BY t."company" ASC, t."id"`);
+  });
+
   test("a join written differently is not taken for the key's", () => {
     const sql = "SELECT t.entity_id FROM customer_datapoint t JOIN entity e ON e.id = t.entity_id";
     expect(joinedKeys(sql, ["entity_id"], [entityKey])).toEqual([]);

@@ -215,6 +215,17 @@ function uniqueAlias(key: JoinKey, sources: Source[]) {
   return alias;
 }
 
+const IDENTIFIER_PATH =
+  /^(?:"(?:[^"]|"")+"|[a-z_][\w$]*)(?:\s*\.\s*(?:"(?:[^"]|"")+"|[a-z_][\w$]*))*$/i;
+
+/** An `a = b` condition, the same however its sides are ordered and its names quoted. */
+function equality(text: string) {
+  const sides = /^(.*?)\s*=\s*(.*)$/s.exec(text.trim());
+  if (!sides) return normalize(text);
+  const side = (s: string) => (IDENTIFIER_PATH.test(s) ? namePath(s).join("\u0000") : normalize(s));
+  return [side(sides[1]), side(sides[2])].sort().join(" = ");
+}
+
 function findJoin(
   query: Query,
   sources: Source[],
@@ -229,9 +240,9 @@ function findJoin(
       if (!s.leftJoin || !s.table) return false;
       if (s.table[0] !== key.referencedSchema || s.table[1] !== key.referencedTable) return false;
       const expected = key.referencedColumns
-        .map((ref, i) => normalize(`${s.qualifier}.${quoteIdent(ref)} = ${keyExprs[i]}`))
+        .map((ref, i) => equality(`${s.qualifier}.${quoteIdent(ref)} = ${keyExprs[i]}`))
         .sort();
-      const actual = s.conjuncts.map((c) => normalize(query.text.slice(c.from, c.to))).sort();
+      const actual = s.conjuncts.map((c) => equality(query.text.slice(c.from, c.to))).sort();
       return expected.length === actual.length && expected.every((e, i) => e === actual[i]);
     }) ?? null
   );

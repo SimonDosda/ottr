@@ -67,15 +67,18 @@ pub struct TableColumn {
     pub table: String,
     pub name: String,
     pub data_type: String,
+    pub is_primary_key: bool,
 }
 
 pub async fn list_columns(client: &Client) -> AppResult<Vec<TableColumn>> {
     let rows = client
         .query(
-            "SELECT n.nspname, c.relname, a.attname::text, format_type(a.atttypid, a.atttypmod)
+            "SELECT n.nspname, c.relname, a.attname::text, format_type(a.atttypid, a.atttypmod),
+                    COALESCE(a.attnum = ANY(i.indkey::int2[]), false)
              FROM pg_attribute a
              JOIN pg_class c ON c.oid = a.attrelid
              JOIN pg_namespace n ON n.oid = c.relnamespace
+             LEFT JOIN pg_index i ON i.indrelid = c.oid AND i.indisprimary
              WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
                AND NOT c.relispartition
                AND n.nspname <> 'information_schema'
@@ -94,6 +97,7 @@ pub async fn list_columns(client: &Client) -> AppResult<Vec<TableColumn>> {
             table: row.get(1),
             name: row.get(2),
             data_type: row.get(3),
+            is_primary_key: row.get(4),
         })
         .collect())
 }

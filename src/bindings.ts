@@ -281,6 +281,7 @@ export type TableColumn = {
 	table: string,
 	name: string,
 	dataType: string,
+	isPrimaryKey: boolean,
 };
 
 export type TableInfo = {

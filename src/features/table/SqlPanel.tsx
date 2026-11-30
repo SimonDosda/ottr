@@ -8,12 +8,11 @@ import { formatSql, sqlEditorTheme, sqlLanguage } from "./sqlEditor";
 type Props = {
   connectionId: string;
   sql: string;
-  isCustom: boolean;
   onRun: (sql: string) => void;
   onReset: () => void;
 };
 
-export function SqlPanel({ connectionId, sql, isCustom, onRun, onReset }: Props) {
+export function SqlPanel({ connectionId, sql, onRun, onReset }: Props) {
   const [draft, setDraft] = useState(sql);
   const [formatError, setFormatError] = useState<string | null>(null);
   const columns = useExplorer((s) => s.columns[connectionId]);
@@ -68,15 +67,15 @@ export function SqlPanel({ connectionId, sql, isCustom, onRun, onReset }: Props)
         <span className={`flex-1 ${formatError ? "text-danger-300" : "text-ink-500"}`}>
           {formatError
             ? `Could not format: ${formatError}`
-            : isCustom
-              ? "Custom SQL: the grid's sort, filters, column moves and foreign key expansions edit it. Cells can be edited when their table's primary key is shown."
-              : "Generated from the shown columns, filters, sort and expansions. Edit it to run your own query."}
+            : "The grid's sort, filters, column moves and foreign key expansions edit this query. Cells can be edited when their table's primary key is shown."}
         </span>
-        {isCustom && (
-          <button onClick={onReset} className="rounded px-2 py-0.5 text-ink-300 hover:bg-ink-800">
-            Reset to generated
-          </button>
-        )}
+        <button
+          onClick={onReset}
+          title="Back to all of the table's columns"
+          className="rounded px-2 py-0.5 text-ink-300 hover:bg-ink-800"
+        >
+          Reset
+        </button>
         <button
           onClick={format}
           disabled={draft.trim() === ""}
