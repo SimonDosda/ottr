@@ -10,6 +10,7 @@ import {
   type TablePage,
 } from "../../bindings";
 import { useExplorer, type SelectedTable } from "../../stores/explorer";
+import { OtterLoader } from "../layout/OtterLoader";
 import {
   isColumn,
   ResultGrid,
@@ -421,11 +422,11 @@ export function TableView({ table }: { table: SelectedTable }) {
       )}
 
       <div
-        className={`flex-1 overflow-auto transition-opacity ${load.status === "loading" ? "opacity-60 delay-200" : ""}`}
+        className={`flex-1 overflow-auto transition-opacity ${load.status === "loading" && page ? "opacity-60 delay-200" : ""}`}
       >
         {load.status === "loading" && !page && (
-          <div className="flex h-full animate-[loading-bar-in_150ms_200ms_both] items-center justify-center gap-2 text-xs text-ink-400">
-            <span className="size-3 animate-spin rounded-full border-2 border-ink-700 border-t-brand-500" />
+          <div className="flex h-full animate-[loading-bar-in_150ms_200ms_both] flex-col items-center justify-center gap-2 text-xs text-ink-400">
+            <OtterLoader className="size-32" />
             Running query…
           </div>
         )}
