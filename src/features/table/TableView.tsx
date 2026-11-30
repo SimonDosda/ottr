@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   commands,
   type ColumnInfo,
@@ -22,8 +22,12 @@ import { arrange, moveColumn } from "./columnLayout";
 import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
 import { SqlPanel } from "./SqlPanel";
+import * as sqlEdits from "./sqlEdits";
 
 const PAGE_SIZE = 50;
+
+/** How long typing in a filter waits before the query runs. */
+const LIVE_DELAY = 400;
 
 type Load =
   | { status: "loading"; page: TablePage | null }
@@ -119,31 +123,47 @@ export function TableView({ table }: { table: SelectedTable }) {
   const [columns, setColumns] = useState<GridColumn[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState<Load>({ status: "loading", page: null });
+  /** The next query waits for typing to pause. */
+  const live = useRef(false);
+  /** An edit changed the query's columns: until it runs, columns can't be matched to the SQL. */
+  const [columnsChanging, setColumnsChanging] = useState(false);
+  /** Columns removed from custom SQL with the grid, as they were written, to add them back. */
+  const [removed, setRemoved] = useState<{ ref: ColumnRef; text: string }[]>([]);
+  const [editError, setEditError] = useState<string | null>(null);
 
-  /** Custom SQL has its own expansions, applied on top of it. Sort and filters are off. */
-  const joined = sql === null ? expand : sqlExpand;
-  const setJoined = sql === null ? setExpand : setSqlExpand;
+  /**
+   * Custom SQL has its own expansions, applied on top of it. Its sort, filters and column order
+   * are its own text, which the grid's tools edit.
+   */
+  const custom = sql !== null;
+  const joined = custom ? sqlExpand : expand;
+  const setJoined = custom ? setSqlExpand : setExpand;
 
   useEffect(() => {
     let stale = false;
     setLoad((prev) => ({ status: "loading", page: prev.status === "error" ? null : prev.page }));
-    commands
-      .fetchTablePage(table.connectionId, table.schema, table.name, {
-        filters: sql === null ? filters : [],
-        sort: sql === null ? sort : null,
-        expand: joined,
-        sql,
-        offset,
-        limit: PAGE_SIZE,
-      })
-      .then((page) => {
-        if (stale) return;
-        setLoad({ status: "ready", page });
-        setColumns(gridColumns(page, table));
-      })
-      .catch((e) => !stale && setLoad({ status: "error", error: String(e) }));
+    const run = () =>
+      commands
+        .fetchTablePage(table.connectionId, table.schema, table.name, {
+          filters: sql === null ? filters : [],
+          sort: sql === null ? sort : null,
+          expand: joined,
+          sql,
+          offset,
+          limit: PAGE_SIZE,
+        })
+        .then((page) => {
+          if (stale) return;
+          setLoad({ status: "ready", page });
+          setColumns(gridColumns(page, table));
+        })
+        .catch((e) => !stale && setLoad({ status: "error", error: String(e) }))
+        .finally(() => !stale && setColumnsChanging(false));
+    const timer = setTimeout(run, live.current ? LIVE_DELAY : 0);
+    live.current = false;
     return () => {
       stale = true;
+      clearTimeout(timer);
     };
   }, [table, filters, sort, joined, sql, offset, reloadKey]);
 
@@ -152,7 +172,8 @@ export function TableView({ table }: { table: SelectedTable }) {
     setOffset(0);
   };
 
-  const changeFilters = (next: Filter[]) => {
+  const changeFilters = (next: Filter[], isLive = false) => {
+    live.current = isLive;
     setFilters(next);
     setOffset(0);
   };
@@ -192,28 +213,139 @@ export function TableView({ table }: { table: SelectedTable }) {
     setWidths(widths.filter((w) => !inside(w)));
   };
 
-  const hideColumn = (column: GridColumn) =>
-    setHidden([...hidden, { column: column.info.name, path: column.path }]);
+  const page = load.status === "error" ? null : load.page;
+  const rowCount = page?.rows.length ?? 0;
+  const names = page?.columns.map((c) => c.name) ?? [];
+  const isOwnColumn = (column: GridColumn) => column.path.length === 0;
+
+  const attempt = <T,>(edit: () => T): T | null => {
+    try {
+      const result = edit();
+      setEditError(null);
+      return result;
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  };
+
+  /** Applies an edit the grid's tools make to the custom SQL, and runs it. */
+  const editSql = (
+    edit: (text: string) => string,
+    { changesColumns = false, isLive = false } = {},
+  ) => {
+    if (sql === null || !page || columnsChanging) return false;
+    const next = attempt(() => edit(sql));
+    if (next === null || next === sql) return false;
+    live.current = isLive;
+    setSql(next);
+    if (changesColumns) setColumnsChanging(true);
+    else setOffset(0);
+    return true;
+  };
+
+  const sqlSort = ((): Sort | null => {
+    const read = sql !== null && page ? sqlEdits.readSort(sql, names) : null;
+    return read && { column: names[read.index], path: [], descending: read.descending };
+  })();
+
+  const sqlFilters: Filter[] =
+    sql !== null && page
+      ? sqlEdits
+          .readFilters(sql, names)
+          .map(({ index, filter }) => ({ column: names[index], path: [], ...filter }))
+      : [];
+
+  const sortSql = (next: Sort | null) => {
+    const target = next ?? sqlSort;
+    if (!target) return;
+    const index = names.indexOf(target.column);
+    editSql((text) => sqlEdits.setSort(text, names, index, next ? next.descending : null));
+  };
+
+  const filterSql = (next: Filter[], isLive = false) => {
+    const changed = [...new Set([...sqlFilters, ...next].map((f) => f.column))].filter((name) => {
+      const before = sqlFilters.find((f) => f.column === name);
+      const after = next.find((f) => f.column === name);
+      return before?.operator !== after?.operator || before?.value !== after?.value;
+    });
+    editSql(
+      (text) =>
+        changed.reduce((edited, name) => {
+          const after = next.find((f) => f.column === name);
+          const filter = after ? { operator: after.operator, value: after.value } : null;
+          return sqlEdits.setFilter(edited, names, names.indexOf(name), filter);
+        }, text),
+      { isLive },
+    );
+  };
+
+  const currentSort = custom ? sqlSort : sort;
+  const currentFilters = custom ? sqlFilters : filters;
+  const sortBy = custom ? sortSql : changeSort;
+  const filterBy = custom ? filterSql : changeFilters;
+
+  /** A column of custom SQL is removed from it; dropping it also drops expansions through it. */
+  const hideColumn = (column: GridColumn) => {
+    if (!custom || !isOwnColumn(column)) {
+      setHidden([...hidden, { column: column.info.name, path: column.path }]);
+      return;
+    }
+    const text = attempt(() => sqlEdits.columnText(sql, names, column.index));
+    const edited =
+      text !== null &&
+      editSql((t) => sqlEdits.removeColumn(t, names, column.index), { changesColumns: true });
+    if (!edited) return;
+    setRemoved([...removed, { ref: { column: column.info.name, path: [] }, text }]);
+    const throughColumn = column.foreignKeys.map((fk) => fk.name);
+    setSqlExpand(sqlExpand.filter((path) => !throughColumn.includes(path[0])));
+  };
+
+  const addBack = (columns: { text: string }[]) =>
+    editSql(
+      (text) => columns.reduce((edited, c) => sqlEdits.addColumn(edited, names, c.text), text),
+      { changesColumns: true },
+    );
 
   const showColumn = (column: ColumnRef) => {
-    const next = hidden.filter((h) => h !== column);
-    setHidden(next);
-    if (next.length === 0) setShowingHidden(false);
+    const wasRemoved = removed.find((r) => r.ref === column);
+    if (wasRemoved) {
+      if (!addBack([wasRemoved])) return;
+      setRemoved(removed.filter((r) => r !== wasRemoved));
+    } else {
+      setHidden(hidden.filter((h) => h !== column));
+    }
+    if (hidden.length + removed.length === 1) setShowingHidden(false);
   };
 
   const showAllColumns = () => {
+    if (removed.length > 0 && !addBack(removed)) return;
+    setRemoved([]);
     setHidden([]);
     setShowingHidden(false);
   };
 
-  const arranged = arrange(columns, order);
+  const hiddenColumns = [...hidden, ...removed.map((r) => r.ref)];
+
+  const arranged = arrange(columns, custom ? [] : order);
 
   const visibleColumns = arranged
     .filter((c) => !hidden.some((h) => isColumn(h, c)))
     .map((c) => ({ ...c, width: widths.find((w) => isColumn(w, c))?.width }));
 
-  const changeOrder = (column: GridColumn, target: GridColumn, before: boolean) =>
-    setOrder(moveColumn(arranged, column, target, before));
+  /** Custom SQL's own columns are moved in its SELECT list. */
+  const changeOrder = (column: GridColumn, target: GridColumn, before: boolean) => {
+    if (!custom) {
+      setOrder(moveColumn(arranged, column, target, before));
+      return;
+    }
+    if (!isOwnColumn(column) || !isOwnColumn(target)) return;
+    const others = names.map((_, i) => i).filter((i) => i !== column.index);
+    const to = others.indexOf(target.index) + (before ? 0 : 1);
+    editSql((text) => sqlEdits.moveColumn(text, names, column.index, to), {
+      changesColumns: true,
+    });
+  };
 
   const resizeColumn = (column: GridColumn, width: number | null) =>
     setWidths([
@@ -225,9 +357,6 @@ export function TableView({ table }: { table: SelectedTable }) {
     const fk = columns.find((c) => isColumn(target, c))?.expandedFrom;
     return fk ? `${fk.referencedTable}.${target.column}` : target.column;
   };
-
-  const page = load.status === "error" ? null : load.page;
-  const rowCount = page?.rows.length ?? 0;
 
   /** What the grid shows: the visible columns, in their order. */
   const generatedSql =
@@ -247,12 +376,15 @@ export function TableView({ table }: { table: SelectedTable }) {
     }
     setSql(text);
     setSqlExpand([]);
+    setRemoved([]);
+    setColumnsChanging(true);
     setOffset(0);
     setReloadKey((k) => k + 1);
   };
 
   const resetSql = () => {
     setSql(null);
+    setRemoved([]);
     setOffset(0);
   };
 
@@ -336,35 +468,38 @@ export function TableView({ table }: { table: SelectedTable }) {
             Custom SQL ×
           </button>
         )}
-        {sql === null && sort && (
+        {currentSort && (
           <button
-            onClick={() => changeSort(null)}
+            onClick={() => sortBy(null)}
             title="Clear sort"
             className="shrink-0 rounded bg-ink-800 px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-700"
           >
-            Sorted by {columnLabel(sort)} {sort.descending ? "↓" : "↑"} ×
+            Sorted by {columnLabel(currentSort)} {currentSort.descending ? "↓" : "↑"} ×
           </button>
         )}
-        {sql === null && filters.length > 0 && (
+        {currentFilters.length > 0 && (
           <button
-            onClick={() => changeFilters([])}
-            title={filters.map(columnLabel).join(", ")}
+            onClick={() => filterBy([])}
+            title={currentFilters.map(columnLabel).join(", ")}
             className="shrink-0 rounded bg-brand-950 px-2 py-0.5 text-xs text-brand-300 hover:bg-brand-900"
           >
-            {filters.length === 1 ? "1 filter" : `${filters.length} filters`} ×
+            {currentFilters.length === 1 ? "1 filter" : `${currentFilters.length} filters`} ×
           </button>
         )}
-        {hidden.length > 0 && (
+        {hiddenColumns.length > 0 && (
           <div className="relative shrink-0" onMouseDown={(e) => e.stopPropagation()}>
             <button
               onClick={() => setShowingHidden((open) => !open)}
               className="rounded bg-ink-800 px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-700"
             >
-              {hidden.length === 1 ? "1 hidden column" : `${hidden.length} hidden columns`} ▾
+              {hiddenColumns.length === 1
+                ? "1 hidden column"
+                : `${hiddenColumns.length} hidden columns`}{" "}
+              ▾
             </button>
             {showingHidden && (
               <HiddenColumnsPopover
-                hidden={hidden}
+                hidden={hiddenColumns}
                 label={columnLabel}
                 onShow={showColumn}
                 onShowAll={showAllColumns}
@@ -421,6 +556,12 @@ export function TableView({ table }: { table: SelectedTable }) {
         />
       )}
 
+      {editError && (
+        <p className="mx-4 mt-3 rounded bg-danger-950 px-3 py-2 text-xs text-danger-300">
+          Could not edit the SQL: {editError}
+        </p>
+      )}
+
       {load.status === "error" && (
         <p className="mx-4 mt-3 rounded bg-danger-950 px-3 py-2 text-xs whitespace-pre-wrap text-danger-300">
           {load.error}
@@ -441,10 +582,11 @@ export function TableView({ table }: { table: SelectedTable }) {
             columns={visibleColumns}
             rows={page?.rows ?? []}
             firstRowNumber={offset + 1}
-            sort={sql === null ? sort : null}
-            onSortChange={sql === null ? changeSort : undefined}
-            filters={sql === null ? filters : []}
-            onFiltersChange={sql === null ? changeFilters : undefined}
+            sort={currentSort}
+            onSortChange={sortBy}
+            filters={currentFilters}
+            onFiltersChange={filterBy}
+            canSortAndFilter={custom ? isOwnColumn : undefined}
             onCellEdit={sql === null && load.status === "ready" ? editCell : undefined}
             expanded={joined}
             onToggleExpand={toggleExpand}

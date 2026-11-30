@@ -5,6 +5,8 @@ import { choicesFor } from "./columnTypes";
 type Props = {
   column: ColumnInfo;
   initial: Filter | undefined;
+  /** Called as the filter is edited, before it is applied. */
+  onChange: (filter: Filter | null) => void;
   onApply: (filter: Filter | null) => void;
   onClose: () => void;
 };
@@ -26,7 +28,7 @@ const choiceOperators = new Set<FilterOperator>(["equals", "notEquals", "isNull"
 const controlClass =
   "w-full rounded border border-ink-700 bg-ink-950 px-2 py-1 text-xs text-ink-100 outline-none focus:border-brand-500";
 
-export function ColumnFilterPopover({ column, initial, onApply, onClose }: Props) {
+export function ColumnFilterPopover({ column, initial, onChange, onApply, onClose }: Props) {
   const choices = choicesFor(column);
   const availableOperators = choices
     ? operators.filter((op) => choiceOperators.has(op.value))
@@ -39,6 +41,17 @@ export function ColumnFilterPopover({ column, initial, onApply, onClose }: Props
   const [value, setValue] = useState(initial?.value || (choices?.[0]?.value ?? ""));
   const ref = useRef<HTMLFormElement>(null);
   const needsValue = operator !== "isNull" && operator !== "isNotNull";
+  const filter = (): Filter | null =>
+    needsValue && value === ""
+      ? null
+      : { column: column.name, operator, value: needsValue ? value : "" };
+
+  const edited = useRef({ operator, value });
+  useEffect(() => {
+    if (edited.current.operator === operator && edited.current.value === value) return;
+    edited.current = { operator, value };
+    onChange(filter());
+  });
 
   useEffect(() => {
     const closeOnOutsideClick = (e: MouseEvent) => {
@@ -55,11 +68,7 @@ export function ColumnFilterPopover({ column, initial, onApply, onClose }: Props
       onKeyDown={(e) => e.key === "Escape" && onClose()}
       onSubmit={(e) => {
         e.preventDefault();
-        onApply(
-          needsValue && value === ""
-            ? null
-            : { column: column.name, operator, value: needsValue ? value : "" },
-        );
+        onApply(filter());
       }}
     >
       <select

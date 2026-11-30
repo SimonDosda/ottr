@@ -39,7 +39,10 @@ type Props = {
   sort?: Sort | null;
   onSortChange?: (sort: Sort | null) => void;
   filters?: Filter[];
-  onFiltersChange?: (filters: Filter[]) => void;
+  /** `live` while the filter is still being typed. */
+  onFiltersChange?: (filters: Filter[], live: boolean) => void;
+  /** Columns without sort and filter buttons. */
+  canSortAndFilter?: (column: GridColumn) => boolean;
   onCellEdit?: (rowIndex: number, column: GridColumn, value: string | null) => Promise<void>;
   expanded?: string[][];
   onToggleExpand?: (path: string[]) => void;
@@ -112,6 +115,7 @@ export function ResultGrid({
   onSortChange,
   filters = [],
   onFiltersChange,
+  canSortAndFilter = () => true,
   onCellEdit,
   expanded = [],
   onToggleExpand,
@@ -127,12 +131,15 @@ export function ResultGrid({
   const canEdit = !!onCellEdit;
   useEffect(() => setEditing(null), [rows, canEdit]);
 
-  const setColumnFilter = (column: GridColumn, filter: Filter | null) => {
-    onFiltersChange?.([
-      ...filters.filter((f) => !isColumn(f, column)),
-      ...(filter ? [{ ...filter, path: column.path }] : []),
-    ]);
-    setOpenFilter(null);
+  const setColumnFilter = (column: GridColumn, filter: Filter | null, live: boolean) => {
+    onFiltersChange?.(
+      [
+        ...filters.filter((f) => !isColumn(f, column)),
+        ...(filter ? [{ ...filter, path: column.path }] : []),
+      ],
+      live,
+    );
+    if (!live) setOpenFilter(null);
   };
 
   /**
@@ -278,7 +285,7 @@ export function ResultGrid({
                             </HeaderButton>
                           );
                         })}
-                      {onSortChange && (
+                      {onSortChange && canSortAndFilter(gridColumn) && (
                         <HeaderButton
                           title="Sort"
                           onClick={() => onSortChange(nextSort(sort, gridColumn))}
@@ -286,7 +293,7 @@ export function ResultGrid({
                           <SortIcon direction={sortDirection} />
                         </HeaderButton>
                       )}
-                      {onFiltersChange && (
+                      {onFiltersChange && canSortAndFilter(gridColumn) && (
                         <HeaderButton
                           title={filter ? "Edit filter" : "Filter"}
                           onClick={() => setOpenFilter((open) => (open === index ? null : index))}
@@ -313,7 +320,8 @@ export function ResultGrid({
                     <ColumnFilterPopover
                       column={column}
                       initial={filter}
-                      onApply={(f) => setColumnFilter(gridColumn, f)}
+                      onChange={(f) => setColumnFilter(gridColumn, f, true)}
+                      onApply={(f) => setColumnFilter(gridColumn, f, false)}
                       onClose={() => setOpenFilter(null)}
                     />
                   )}
