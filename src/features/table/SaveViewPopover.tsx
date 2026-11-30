@@ -27,6 +27,7 @@ export function SaveViewPopover({ current, onSave, onClose }: Props) {
     setError(null);
     try {
       await onSave(name.trim(), asNew);
+      onClose();
     } catch (e) {
       setError(String(e));
       setSaving(false);
