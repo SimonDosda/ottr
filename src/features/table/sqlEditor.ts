@@ -1,6 +1,12 @@
-import type { Completion } from "@codemirror/autocomplete";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { PostgreSQL, sql, type SQLNamespace } from "@codemirror/lang-sql";
+import type { Completion, CompletionSource } from "@codemirror/autocomplete";
+import { HighlightStyle, LanguageSupport, syntaxHighlighting } from "@codemirror/language";
+import {
+  keywordCompletionSource,
+  PostgreSQL,
+  schemaCompletionSource,
+  type SQLConfig,
+  type SQLNamespace,
+} from "@codemirror/lang-sql";
 import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { formatDialect, postgresql } from "sql-formatter";
@@ -25,13 +31,78 @@ export function sqlLanguage(columns: TableColumn[]) {
       detail: dataType,
     });
   }
-  return sql({
+  const completions = completeSql({
     dialect: PostgreSQL,
     schema: schema as SQLNamespace,
     defaultSchema: "public",
-    upperCaseKeywords: true,
   });
+  return new LanguageSupport(
+    PostgreSQL.language,
+    PostgreSQL.language.data.of({ autocomplete: completions }),
+  );
 }
+
+/**
+ * Names match anywhere in them, keywords only from their start. Ranked: names starting with the
+ * typed text, then keywords, then names with a word starting with it, then names containing it.
+ * Keywords are left out after a qualifier (`alias.`, `schema.`).
+ */
+function completeSql(config: SQLConfig): CompletionSource {
+  const fromSchema = schemaCompletionSource(config);
+  const fromKeywords = keywordCompletionSource(PostgreSQL, true);
+
+  return async (context) => {
+    const [names, keywords] = await Promise.all([fromSchema(context), fromKeywords(context)]);
+    const from = names?.from ?? keywords?.from;
+    if (from === undefined) return null;
+    const qualified = context.state.sliceDoc(from - 1, from) === ".";
+    const typed = context.state.sliceDoc(from, context.pos).replace(/^"/, "").toLowerCase();
+
+    const ranked: { option: Completion; tier: number; at: number }[] = [];
+    const add = (options: readonly Completion[], areKeywords: boolean) => {
+      for (const option of options) {
+        const label = option.label.replace(/^"/, "");
+        const match = findMatch(label, typed);
+        if (!match || (areKeywords && match.tier > 0)) continue;
+        const quote = option.label.length - label.length;
+        ranked.push({ option, tier: areKeywords ? 1 : match.tier, at: match.at + quote });
+      }
+    };
+    if (names) add(names.options, false);
+    if (keywords?.from === from && !qualified) add(keywords.options, true);
+    if (ranked.length === 0) return null;
+
+    ranked.sort(
+      (a, b) =>
+        a.tier - b.tier ||
+        a.option.label.length - b.option.label.length ||
+        a.option.label.localeCompare(b.option.label),
+    );
+    const matchAt = new Map(ranked.map(({ option, at }) => [option, at]));
+    return {
+      from,
+      options: ranked.map(({ option }) => option),
+      filter: false,
+      getMatch: (option) => {
+        const at = matchAt.get(option)!;
+        return typed ? [at, at + typed.length] : [];
+      },
+    };
+  };
+}
+
+function findMatch(label: string, typed: string) {
+  const name = label.toLowerCase();
+  const at = name.indexOf(typed);
+  if (at < 0) return null;
+  if (at === 0) return { tier: 0, at };
+  for (let i = at; i >= 0; i = name.indexOf(typed, i + 1))
+    if (startsWord(label, i)) return { tier: 2, at: i };
+  return { tier: 3, at };
+}
+
+const startsWord = (label: string, i: number) =>
+  !/[\p{L}\d]/u.test(label[i - 1]) || (/\p{Lu}/u.test(label[i]) && /\p{Ll}/u.test(label[i - 1]));
 
 const color = (name: string) => `var(--color-${name})`;
 
