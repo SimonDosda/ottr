@@ -5,12 +5,12 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	listConnections: (options?: InvokeOptions) => __TAURI_INVOKE<ConnectionProfile[]>("list_connections", undefined, options),
+	listConnections: (options?: InvokeOptions) => __TAURI_INVOKE<ConnectionProfile_Serialize[]>("list_connections", undefined, options),
 	/**  `password: None` keeps the stored password, an empty string removes it. */
-	saveConnection: (profile: ConnectionProfile, password: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_connection", { profile, password }, options),
+	saveConnection: (profile: ConnectionProfile_Deserialize, password: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_connection", { profile, password }, options),
 	deleteConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_connection", { id }, options),
 	/**  Returns the server version. Falls back to the stored password when `password` is `None`. */
-	testConnection: (profile: ConnectionProfile, password: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("test_connection", { profile, password }, options),
+	testConnection: (profile: ConnectionProfile_Deserialize, password: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("test_connection", { profile, password }, options),
 	connect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("connect", { id }, options),
 	disconnect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("disconnect", { id }, options),
 	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
@@ -56,7 +56,11 @@ export type ColumnInfo_Serialize = {
 	enumValues: string[] | null,
 };
 
-export type ConnectionProfile = {
+export type ConnectionColor = "blue" | "teal" | "green" | "yellow" | "orange" | "red" | "pink" | "purple" | "gray";
+
+export type ConnectionProfile = ConnectionProfile_Serialize | ConnectionProfile_Deserialize;
+
+export type ConnectionProfile_Deserialize = {
 	id: string,
 	name: string,
 	host: string,
@@ -64,6 +68,18 @@ export type ConnectionProfile = {
 	database: string,
 	user: string,
 	sslMode: SslMode,
+	color?: ConnectionColor,
+};
+
+export type ConnectionProfile_Serialize = {
+	id: string,
+	name: string,
+	host: string,
+	port: number,
+	database: string,
+	user: string,
+	sslMode: SslMode,
+	color: ConnectionColor,
 };
 
 /**  Columns of the row a foreign key references, joined into the page. */

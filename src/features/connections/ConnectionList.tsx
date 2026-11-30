@@ -1,12 +1,13 @@
-import type { ConnectionProfile } from "../../bindings";
+import type { ConnectionProfile_Serialize } from "../../bindings";
 import { useExplorer } from "../../stores/explorer";
 import { Chevron, SchemaTree } from "../schema/SchemaTree";
 import { ViewList } from "../views/ViewList";
+import { PostgresIcon } from "./connectionColors";
 
 type Props = {
-  profiles: ConnectionProfile[];
+  profiles: ConnectionProfile_Serialize[];
   editingId: string | null;
-  onEdit: (profile: ConnectionProfile) => void;
+  onEdit: (profile: ConnectionProfile_Serialize) => void;
   onNew: () => void;
   onSelectTable: () => void;
 };
@@ -44,10 +45,11 @@ export function ConnectionList({ profiles, editingId, onEdit, onNew, onSelectTab
                 >
                   <button
                     onClick={() => (tree ? close(profile.id) : open(profile.id))}
-                    className="flex min-w-0 flex-1 items-center gap-1 px-1 py-1.5 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-1.5 text-left"
                     title={`${profile.user}@${profile.host}:${profile.port}/${profile.database}`}
                   >
                     <Chevron open={!!tree} />
+                    <PostgresIcon color={profile.color} />
                     <span className="truncate text-ink-100">{profile.name}</span>
                     {tree?.status === "connecting" && (
                       <span className="text-xs text-ink-500">…</span>

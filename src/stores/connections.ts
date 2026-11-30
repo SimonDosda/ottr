@@ -1,10 +1,10 @@
 import { create } from "zustand";
-import { commands, type ConnectionProfile } from "../bindings";
+import { commands, type ConnectionProfile_Serialize } from "../bindings";
 
 type ConnectionsState = {
-  profiles: ConnectionProfile[];
+  profiles: ConnectionProfile_Serialize[];
   load: () => Promise<void>;
-  save: (profile: ConnectionProfile, password: string | null) => Promise<void>;
+  save: (profile: ConnectionProfile_Serialize, password: string | null) => Promise<void>;
   remove: (id: string) => Promise<void>;
 };
 

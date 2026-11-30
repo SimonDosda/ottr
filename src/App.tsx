@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ConnectionProfile } from "./bindings";
+import type { ConnectionProfile_Serialize } from "./bindings";
 import { ConnectionForm } from "./features/connections/ConnectionForm";
 import { ConnectionList } from "./features/connections/ConnectionList";
 import { EmptyState } from "./features/layout/EmptyState";
@@ -8,9 +8,9 @@ import { TableView } from "./features/table/TableView";
 import { useConnections } from "./stores/connections";
 import { useExplorer } from "./stores/explorer";
 
-type Editing = { profile: ConnectionProfile; isNew: boolean } | null;
+type Editing = { profile: ConnectionProfile_Serialize; isNew: boolean } | null;
 
-function newProfile(): ConnectionProfile {
+function newProfile(): ConnectionProfile_Serialize {
   return {
     id: crypto.randomUUID(),
     name: "",
@@ -19,6 +19,7 @@ function newProfile(): ConnectionProfile {
     database: "postgres",
     user: "postgres",
     sslMode: "prefer",
+    color: "blue",
   };
 }
 

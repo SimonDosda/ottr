@@ -1,10 +1,16 @@
 import { useState, type ReactNode } from "react";
-import { commands, type ConnectionProfile, type SslMode } from "../../bindings";
+import {
+  commands,
+  type ConnectionColor,
+  type ConnectionProfile_Serialize,
+  type SslMode,
+} from "../../bindings";
 import { useConnections } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
+import { connectionColors } from "./connectionColors";
 
 type Props = {
-  initial: ConnectionProfile;
+  initial: ConnectionProfile_Serialize;
   isNew: boolean;
   onClose: () => void;
 };
@@ -22,7 +28,10 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
   const [status, setStatus] = useState<Status>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  const update = <K extends keyof ConnectionProfile>(key: K, value: ConnectionProfile[K]) =>
+  const update = <K extends keyof ConnectionProfile_Serialize>(
+    key: K,
+    value: ConnectionProfile_Serialize[K],
+  ) =>
     setProfile((p) => ({ ...p, [key]: value }));
 
   const isValid =
@@ -76,6 +85,23 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
           onChange={(e) => update("name", e.target.value)}
           autoFocus
         />
+      </Field>
+
+      <Field label="Color">
+        <div className="flex gap-2">
+          {(Object.entries(connectionColors) as [ConnectionColor, string][]).map(([color, hex]) => (
+            <button
+              key={color}
+              type="button"
+              title={color}
+              onClick={() => update("color", color)}
+              style={{ backgroundColor: hex }}
+              className={`size-5 rounded-full ${
+                profile.color === color ? "ring-2 ring-ink-100 ring-offset-2 ring-offset-ink-950" : ""
+              }`}
+            />
+          ))}
+        </div>
       </Field>
 
       <div className="grid grid-cols-[1fr_6rem] gap-3">

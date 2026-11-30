@@ -15,6 +15,23 @@ pub struct ConnectionProfile {
     pub database: String,
     pub user: String,
     pub ssl_mode: SslMode,
+    #[serde(default)]
+    pub color: ConnectionColor,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum ConnectionColor {
+    #[default]
+    Blue,
+    Teal,
+    Green,
+    Yellow,
+    Orange,
+    Red,
+    Pink,
+    Purple,
+    Gray,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, specta::Type)]
