@@ -14,8 +14,10 @@ pub struct TablePage {
     /// The table's own values, followed by each expansion's values in order.
     pub rows: Vec<TextRow>,
     pub has_more: bool,
-    /// The query the page comes from, without paging.
-    pub sql: String,
+    /// The SQL expression of each value in a row, in row order.
+    pub select: Vec<String>,
+    /// The rest of the query: FROM, joins, conditions and order, without paging.
+    pub from: String,
 }
 
 /// Columns of the row a foreign key references, joined into the page.
@@ -90,7 +92,7 @@ pub async fn fetch_page(
     let columns = table_columns(client, schema, table).await?;
     let foreign_keys = table_foreign_keys(client, schema, table).await?;
 
-    let mut selects = vec![format!("{BASE}.*")];
+    let mut select: Vec<String> = columns.iter().map(|c| base_column(&c.name)).collect();
     let mut joins = String::new();
     let mut expansions = Vec::new();
     for (i, path) in request.expand.iter().enumerate() {
@@ -112,12 +114,17 @@ pub async fn fetch_page(
             .clone();
 
         let alias = expansion_alias(i);
-        selects.push(format!("{alias}.*"));
         joins.push_str(&expansion_join(&parent_alias, &alias, &foreign_key));
         let (schema, table) = (&foreign_key.referenced_schema, &foreign_key.referenced_table);
+        let expansion_columns = table_columns(client, schema, table).await?;
+        select.extend(
+            expansion_columns
+                .iter()
+                .map(|c| expansion_column(&alias, table, &c.name)),
+        );
         expansions.push(Expansion {
             path: path.clone(),
-            columns: table_columns(client, schema, table).await?,
+            columns: expansion_columns,
             foreign_keys: table_foreign_keys(client, schema, table).await?,
             foreign_key,
         });
@@ -175,9 +182,8 @@ pub async fn fetch_page(
         format!("\nORDER BY {}", order_by.join(", "))
     };
 
-    let sql = format!(
-        "SELECT {}\nFROM {}.{} AS {BASE}{}{}{}",
-        selects.join(", "),
+    let from = format!(
+        "FROM {}.{} AS {BASE}{}{}{}",
         quote_ident(schema),
         quote_ident(table),
         joins,
@@ -187,14 +193,19 @@ pub async fn fetch_page(
 
     let mut rows = text_rows(
         client,
-        &format!("{sql}\nLIMIT {} OFFSET {}", request.limit + 1, request.offset),
+        &format!(
+            "SELECT {}\n{from}\nLIMIT {} OFFSET {}",
+            select.join(", "),
+            request.limit + 1,
+            request.offset
+        ),
     )
     .await?;
 
     let has_more = rows.len() > request.limit as usize;
     rows.truncate(request.limit as usize);
 
-    Ok(TablePage { columns, foreign_keys, expansions, rows, has_more, sql })
+    Ok(TablePage { columns, foreign_keys, expansions, rows, has_more, select, from })
 }
 
 fn expansion_alias(index: usize) -> String {
@@ -203,6 +214,15 @@ fn expansion_alias(index: usize) -> String {
 
 fn base_column(name: &str) -> String {
     format!("{BASE}.{}", quote_ident(name))
+}
+
+/// Named like the grid labels it, so running the query on its own gives the same column names.
+fn expansion_column(alias: &str, table: &str, column: &str) -> String {
+    format!(
+        "{alias}.{} AS {}",
+        quote_ident(column),
+        quote_ident(&format!("{table}.{column}"))
+    )
 }
 
 fn expansion_join(from: &str, alias: &str, foreign_key: &ForeignKey) -> String {
@@ -276,6 +296,14 @@ mod tests {
         assert_eq!(
             filter_condition(r#""email""#, &filter("email", FilterOperator::Contains, "50%_off")),
             r#""email"::text ILIKE E'%50\\%\\_off%'"#
+        );
+    }
+
+    #[test]
+    fn names_expansion_columns_after_their_table() {
+        assert_eq!(
+            expansion_column("e0", "users", "na\"me"),
+            r#"e0."na""me" AS "users.na""me""#
         );
     }
 

@@ -284,8 +284,10 @@ export type TablePage_Deserialize = {
 	/**  The table's own values, followed by each expansion's values in order. */
 	rows: ((string | null)[])[],
 	hasMore: boolean,
-	/**  The query the page comes from, without paging. */
-	sql: string,
+	/**  The SQL expression of each value in a row, in row order. */
+	select: string[],
+	/**  The rest of the query: FROM, joins, conditions and order, without paging. */
+	from: string,
 };
 
 export type TablePage_Serialize = {
@@ -295,6 +297,8 @@ export type TablePage_Serialize = {
 	/**  The table's own values, followed by each expansion's values in order. */
 	rows: ((string | null)[])[],
 	hasMore: boolean,
-	/**  The query the page comes from, without paging. */
-	sql: string,
+	/**  The SQL expression of each value in a row, in row order. */
+	select: string[],
+	/**  The rest of the query: FROM, joins, conditions and order, without paging. */
+	from: string,
 };

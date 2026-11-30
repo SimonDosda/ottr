@@ -31,7 +31,7 @@ export function SqlPanel({ sql, isCustom, onRun, onReset }: Props) {
         <span className="flex-1 text-ink-500">
           {isCustom
             ? "Custom SQL: column sort, filters, expansions and editing are off."
-            : "Generated from the filters, sort and expansions. Edit it to run your own query."}
+            : "Generated from the shown columns, filters, sort and expansions. Edit it to run your own query."}
         </span>
         {isCustom && (
           <button onClick={onReset} className="rounded px-2 py-0.5 text-ink-300 hover:bg-ink-800">

@@ -124,7 +124,7 @@ export function TableView({ table }: { table: SelectedTable }) {
     const request: Promise<TablePage> = sql
       ? commands
           .runQuery(table.connectionId, sql, offset, PAGE_SIZE)
-          .then((result) => ({ ...result, foreignKeys: [], expansions: [], sql }))
+          .then((result) => ({ ...result, foreignKeys: [], expansions: [], select: [], from: "" }))
       : commands.fetchTablePage(table.connectionId, table.schema, table.name, {
           filters,
           sort,
@@ -225,9 +225,15 @@ export function TableView({ table }: { table: SelectedTable }) {
   const page = load.status === "error" ? null : load.page;
   const rowCount = page?.rows.length ?? 0;
 
+  /** What the grid shows: the visible columns, in their order. */
+  const generatedSql =
+    sql === null && page
+      ? `SELECT\n  ${visibleColumns.map((c) => page.select[c.index]).join(",\n  ")}\n${page.from}`
+      : null;
+
   /** Running the generated query unchanged keeps the column tools, it only reloads. */
   const runSql = (text: string) => {
-    if (sql === null && text.trim() === page?.sql.trim()) {
+    if (sql === null && text.trim() === generatedSql?.trim()) {
       setReloadKey((k) => k + 1);
       return;
     }
@@ -241,7 +247,7 @@ export function TableView({ table }: { table: SelectedTable }) {
     setOffset(0);
   };
 
-  const panelSql = sql ?? page?.sql;
+  const panelSql = sql ?? generatedSql;
 
   /**
    * Every copy of the edited row on the page is updated: the same referenced row often appears
@@ -392,7 +398,7 @@ export function TableView({ table }: { table: SelectedTable }) {
         </div>
       </header>
 
-      {showingSql && panelSql !== undefined && (
+      {showingSql && panelSql !== null && (
         <SqlPanel sql={panelSql} isCustom={sql !== null} onRun={runSql} onReset={resetSql} />
       )}
 
