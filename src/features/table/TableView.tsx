@@ -110,6 +110,7 @@ export function TableView({ table }: { table: SelectedTable }) {
   const [order, setOrder] = useState<ColumnRef[]>(table.view?.order ?? []);
   const [widths, setWidths] = useState<ColumnWidth[]>(table.view?.widths ?? []);
   const [sql, setSql] = useState<string | null>(table.view?.sql ?? null);
+  const [sqlExpand, setSqlExpand] = useState<string[][]>(table.view?.sqlExpand ?? []);
   const [showingSql, setShowingSql] = useState(!!table.view?.sql);
   const [savingView, setSavingView] = useState(false);
   const [showingHidden, setShowingHidden] = useState(false);
@@ -118,21 +119,22 @@ export function TableView({ table }: { table: SelectedTable }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState<Load>({ status: "loading", page: null });
 
+  /** Custom SQL has its own expansions, applied on top of it. Sort and filters are off. */
+  const joined = sql === null ? expand : sqlExpand;
+  const setJoined = sql === null ? setExpand : setSqlExpand;
+
   useEffect(() => {
     let stale = false;
     setLoad((prev) => ({ status: "loading", page: prev.status === "error" ? null : prev.page }));
-    const request: Promise<TablePage> = sql
-      ? commands
-          .runQuery(table.connectionId, sql, offset, PAGE_SIZE)
-          .then((result) => ({ ...result, foreignKeys: [], expansions: [], select: [], from: "" }))
-      : commands.fetchTablePage(table.connectionId, table.schema, table.name, {
-          filters,
-          sort,
-          expand,
-          offset,
-          limit: PAGE_SIZE,
-        });
-    request
+    commands
+      .fetchTablePage(table.connectionId, table.schema, table.name, {
+        filters: sql === null ? filters : [],
+        sort: sql === null ? sort : null,
+        expand: joined,
+        sql,
+        offset,
+        limit: PAGE_SIZE,
+      })
       .then((page) => {
         if (stale) return;
         setLoad({ status: "ready", page });
@@ -142,7 +144,7 @@ export function TableView({ table }: { table: SelectedTable }) {
     return () => {
       stale = true;
     };
-  }, [table, filters, sort, expand, sql, offset, reloadKey]);
+  }, [table, filters, sort, joined, sql, offset, reloadKey]);
 
   const changeSort = (next: Sort | null) => {
     setSort(next);
@@ -168,6 +170,7 @@ export function TableView({ table }: { table: SelectedTable }) {
       order,
       widths,
       sql,
+      sqlExpand,
     });
 
   /**
@@ -175,12 +178,12 @@ export function TableView({ table }: { table: SelectedTable }) {
    * column layout.
    */
   const toggleExpand = (path: string[]) => {
-    if (!expand.some((p) => samePath(p, path))) {
-      setExpand([...expand, path]);
+    if (!joined.some((p) => samePath(p, path))) {
+      setJoined([...joined, path]);
       return;
     }
     const inside = (target: { path?: string[] }) => startsWith(target.path ?? [], path);
-    setExpand(expand.filter((p) => !startsWith(p, path)));
+    setJoined(joined.filter((p) => !startsWith(p, path)));
     if (sort && inside(sort)) changeSort(null);
     if (filters.some(inside)) changeFilters(filters.filter((f) => !inside(f)));
     setHidden(hidden.filter((h) => !inside(h)));
@@ -231,13 +234,18 @@ export function TableView({ table }: { table: SelectedTable }) {
       ? `SELECT\n  ${visibleColumns.map((c) => page.select[c.index]).join(",\n  ")}\n${page.from}`
       : null;
 
-  /** Running the generated query unchanged keeps the column tools, it only reloads. */
+  /**
+   * Running the query unchanged only reloads, so the generated one keeps its column tools.
+   * Running new SQL drops the expansions applied on top of the previous one, whose foreign keys
+   * it may no longer have.
+   */
   const runSql = (text: string) => {
-    if (sql === null && text.trim() === generatedSql?.trim()) {
+    if (text.trim() === (sql ?? generatedSql)?.trim()) {
       setReloadKey((k) => k + 1);
       return;
     }
     setSql(text);
+    setSqlExpand([]);
     setOffset(0);
     setReloadKey((k) => k + 1);
   };
@@ -419,8 +427,8 @@ export function TableView({ table }: { table: SelectedTable }) {
             filters={sql === null ? filters : []}
             onFiltersChange={sql === null ? changeFilters : undefined}
             onCellEdit={sql === null && load.status === "ready" ? editCell : undefined}
-            expanded={expand}
-            onToggleExpand={sql === null ? toggleExpand : undefined}
+            expanded={joined}
+            onToggleExpand={toggleExpand}
             onHideColumn={hideColumn}
             onMoveColumn={changeOrder}
             onResizeColumn={resizeColumn}

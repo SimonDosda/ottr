@@ -16,7 +16,6 @@ export const commands = {
 	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
 	fetchTablePage: (connectionId: string, schema: string, table: string, request: PageRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TablePage_Serialize>("fetch_table_page", { connectionId, schema, table, request }, options),
 	updateCell: (connectionId: string, schema: string, table: string, update: CellUpdate_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("update_cell", { connectionId, schema, table, update }, options),
-	runQuery: (connectionId: string, sql: string, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<QueryPage_Serialize>("run_query", { connectionId, sql, offset, limit }, options),
 	listViews: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedView_Serialize[]>("list_views", { connectionId }, options),
 	saveView: (view: SavedView_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_view", { view }, options),
 	deleteView: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_view", { id }, options),
@@ -180,6 +179,8 @@ export type PageRequest_Deserialize = {
 	 *  A path's parent must come before it.
 	 */
 	expand: string[][],
+	/**  A query the user wrote, read in place of the table. Its foreign keys can be expanded too. */
+	sql?: string | null,
 	offset: number,
 	limit: number,
 };
@@ -192,22 +193,10 @@ export type PageRequest_Serialize = {
 	 *  A path's parent must come before it.
 	 */
 	expand: string[][],
+	/**  A query the user wrote, read in place of the table. Its foreign keys can be expanded too. */
+	sql: string | null,
 	offset: number,
 	limit: number,
-};
-
-export type QueryPage = QueryPage_Serialize | QueryPage_Deserialize;
-
-export type QueryPage_Deserialize = {
-	columns: ColumnInfo_Deserialize[],
-	rows: ((string | null)[])[],
-	hasMore: boolean,
-};
-
-export type QueryPage_Serialize = {
-	columns: ColumnInfo_Serialize[],
-	rows: ((string | null)[])[],
-	hasMore: boolean,
 };
 
 /**  A table with its filters, sort, expanded foreign keys, column layout and SQL, saved under a name. */
@@ -229,6 +218,11 @@ export type SavedView_Deserialize = {
 	widths?: ColumnWidth_Deserialize[],
 	/**  A query that replaces the one built from the filters, sort and expansions. */
 	sql?: string | null,
+	/**
+	 *  Foreign keys expanded on top of `sql`, kept apart from `expand` so resetting the query
+	 *  brings the table's own expansions back.
+	 */
+	sqlExpand?: string[][],
 };
 
 /**  A table with its filters, sort, expanded foreign keys, column layout and SQL, saved under a name. */
@@ -247,6 +241,11 @@ export type SavedView_Serialize = {
 	widths: ColumnWidth_Serialize[],
 	/**  A query that replaces the one built from the filters, sort and expansions. */
 	sql: string | null,
+	/**
+	 *  Foreign keys expanded on top of `sql`, kept apart from `expand` so resetting the query
+	 *  brings the table's own expansions back.
+	 */
+	sqlExpand: string[][],
 };
 
 export type Sort = Sort_Serialize | Sort_Deserialize;

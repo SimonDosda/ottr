@@ -28,6 +28,10 @@ pub struct SavedView {
     /// A query that replaces the one built from the filters, sort and expansions.
     #[serde(default)]
     pub sql: Option<String>,
+    /// Foreign keys expanded on top of `sql`, kept apart from `expand` so resetting the query
+    /// brings the table's own expansions back.
+    #[serde(default)]
+    pub sql_expand: Vec<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]

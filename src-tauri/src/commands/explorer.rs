@@ -4,7 +4,6 @@ use crate::error::AppResult;
 use crate::pg::browse::{self, PageRequest, TablePage};
 use crate::pg::edit::{self, CellUpdate};
 use crate::pg::introspect::{self, TableInfo};
-use crate::pg::query::{self, QueryPage};
 use crate::pg::sql::TextRow;
 use crate::state::Sessions;
 
@@ -45,17 +44,4 @@ pub async fn update_cell(
 ) -> AppResult<TextRow> {
     let client = sessions.client(&connection_id)?;
     edit::update_cell(&client, &schema, &table, &update).await
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn run_query(
-    sessions: State<'_, Sessions>,
-    connection_id: String,
-    sql: String,
-    offset: u32,
-    limit: u32,
-) -> AppResult<QueryPage> {
-    let client = sessions.client(&connection_id)?;
-    query::run_query(&client, &sql, offset, limit.clamp(1, MAX_PAGE_SIZE)).await
 }

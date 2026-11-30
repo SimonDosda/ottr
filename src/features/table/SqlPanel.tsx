@@ -30,7 +30,7 @@ export function SqlPanel({ sql, isCustom, onRun, onReset }: Props) {
       <div className="flex items-center gap-2 text-xs">
         <span className="flex-1 text-ink-500">
           {isCustom
-            ? "Custom SQL: column sort, filters, expansions and editing are off."
+            ? "Custom SQL: foreign keys can be expanded on top of it. Sort, filters and editing are off."
             : "Generated from the shown columns, filters, sort and expansions. Edit it to run your own query."}
         </span>
         {isCustom && (

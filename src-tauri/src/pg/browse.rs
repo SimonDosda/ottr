@@ -3,6 +3,7 @@ use tokio_postgres::Client;
 
 use crate::error::{AppError, AppResult};
 use crate::pg::introspect::{table_columns, table_foreign_keys, ColumnInfo, ForeignKey};
+use crate::pg::query::{self, UserQuery};
 use crate::pg::sql::{quote_ident, quote_literal, text_rows, TextRow};
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -39,8 +40,24 @@ pub struct PageRequest {
     /// Foreign keys to expand, each as the path of foreign key names followed from the table.
     /// A path's parent must come before it.
     pub expand: Vec<Vec<String>>,
+    /// A query the user wrote, read in place of the table. Its foreign keys can be expanded too.
+    #[serde(default)]
+    pub sql: Option<String>,
     pub offset: u32,
     pub limit: u32,
+}
+
+/// What a page reads its rows from: a table, or a query the user wrote.
+pub(crate) struct Base {
+    pub columns: Vec<ColumnInfo>,
+    pub foreign_keys: Vec<ForeignKey>,
+    /// The SQL expression of each of `columns`.
+    pub exprs: Vec<String>,
+    /// The FROM item, aliased `BASE`.
+    pub source: String,
+    /// Keeps the order stable when sort values tie: the primary key, or the query's own order.
+    pub order: Vec<String>,
+    pub query: Option<UserQuery>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
@@ -78,7 +95,7 @@ pub enum FilterOperator {
     IsNotNull,
 }
 
-const BASE: &str = "t";
+pub(crate) const BASE: &str = "t";
 
 /// Values come back in Postgres' text format (as psql shows them), so every type is displayable.
 /// Primary key columns are appended to the sort so paging stays stable when sort values tie.
@@ -89,32 +106,51 @@ pub async fn fetch_page(
     table: &str,
     request: &PageRequest,
 ) -> AppResult<TablePage> {
-    let columns = table_columns(client, schema, table).await?;
-    let foreign_keys = table_foreign_keys(client, schema, table).await?;
+    let Base { columns, foreign_keys, exprs, source, order, query } = match &request.sql {
+        Some(sql) => query::base(client, sql).await?,
+        None => table_base(client, schema, table).await?,
+    };
+    let base_expr = |name: &str| {
+        columns
+            .iter()
+            .position(|c| c.name == name)
+            .map(|i| exprs[i].clone())
+            .ok_or_else(|| AppError::UnknownColumn(name.to_owned()))
+    };
 
-    let mut select: Vec<String> = columns.iter().map(|c| base_column(&c.name)).collect();
+    let mut select = exprs.clone();
     let mut joins = String::new();
     let mut expansions = Vec::new();
     for (i, path) in request.expand.iter().enumerate() {
         let unknown = || AppError::UnknownForeignKey(path.join(" → "));
         let (name, parent_path) = path.split_last().ok_or_else(unknown)?;
-        let (parent_alias, parent_keys) = if parent_path.is_empty() {
-            (BASE.to_owned(), &foreign_keys)
+        let parent = if parent_path.is_empty() {
+            None
         } else {
-            let j = expansions
-                .iter()
-                .position(|e: &Expansion| e.path == parent_path)
-                .ok_or_else(unknown)?;
-            (expansion_alias(j), &expansions[j].foreign_keys)
+            Some(
+                expansions
+                    .iter()
+                    .position(|e: &Expansion| e.path == parent_path)
+                    .ok_or_else(unknown)?,
+            )
         };
+        let parent_keys = parent.map_or(&foreign_keys, |j| &expansions[j].foreign_keys);
         let foreign_key = parent_keys
             .iter()
             .find(|fk| &fk.name == name)
             .ok_or_else(unknown)?
             .clone();
+        let from = foreign_key
+            .columns
+            .iter()
+            .map(|column| match parent {
+                None => base_expr(column),
+                Some(j) => Ok(format!("{}.{}", expansion_alias(j), quote_ident(column))),
+            })
+            .collect::<AppResult<Vec<_>>>()?;
 
         let alias = expansion_alias(i);
-        joins.push_str(&expansion_join(&parent_alias, &alias, &foreign_key));
+        joins.push_str(&expansion_join(&from, &alias, &foreign_key));
         let (schema, table) = (&foreign_key.referenced_schema, &foreign_key.referenced_table);
         let expansion_columns = table_columns(client, schema, table).await?;
         select.extend(
@@ -131,17 +167,15 @@ pub async fn fetch_page(
     }
 
     let column_ref = |name: &str, path: &[String]| {
-        let (alias, source) = if path.is_empty() {
-            (BASE.to_owned(), &columns)
-        } else {
-            let i = expansions
-                .iter()
-                .position(|e| e.path == path)
-                .ok_or_else(|| AppError::UnknownForeignKey(path.join(" → ")))?;
-            (expansion_alias(i), &expansions[i].columns)
-        };
-        if source.iter().any(|c| c.name == name) {
-            Ok(format!("{alias}.{}", quote_ident(name)))
+        if path.is_empty() {
+            return base_expr(name);
+        }
+        let i = expansions
+            .iter()
+            .position(|e| e.path == path)
+            .ok_or_else(|| AppError::UnknownForeignKey(path.join(" → ")))?;
+        if expansions[i].columns.iter().any(|c| c.name == name) {
+            Ok(format!("{}.{}", expansion_alias(i), quote_ident(name)))
         } else {
             Err(AppError::UnknownColumn(name.to_owned()))
         }
@@ -169,43 +203,45 @@ pub async fn fetch_page(
         let direction = if sort.descending { "DESC" } else { "ASC" };
         order_by.push(format!("{column} {direction}"));
     }
-    order_by.extend(
-        columns
-            .iter()
-            .filter(|c| c.is_primary_key)
-            .map(|c| base_column(&c.name))
-            .filter(|key| sort_column.as_ref() != Some(key)),
-    );
+    order_by.extend(order.into_iter().filter(|key| sort_column.as_ref() != Some(key)));
     let order_clause = if order_by.is_empty() {
         String::new()
     } else {
         format!("\nORDER BY {}", order_by.join(", "))
     };
 
-    let from = format!(
-        "FROM {}.{} AS {BASE}{}{}{}",
-        quote_ident(schema),
-        quote_ident(table),
-        joins,
-        where_clause,
-        order_clause,
-    );
-
+    let from = format!("FROM {source}{joins}{where_clause}{order_clause}");
+    let head = format!("SELECT {}\n", select.join(", "));
     let mut rows = text_rows(
         client,
-        &format!(
-            "SELECT {}\n{from}\nLIMIT {} OFFSET {}",
-            select.join(", "),
-            request.limit + 1,
-            request.offset
-        ),
+        &format!("{head}{from}\nLIMIT {} OFFSET {}", request.limit + 1, request.offset),
     )
-    .await?;
+    .await
+    .map_err(|e| match &query {
+        Some(query) => query.locate_error(e, head.chars().count() + "FROM ".len()),
+        None => e,
+    })?;
 
     let has_more = rows.len() > request.limit as usize;
     rows.truncate(request.limit as usize);
 
     Ok(TablePage { columns, foreign_keys, expansions, rows, has_more, select, from })
+}
+
+async fn table_base(client: &Client, schema: &str, table: &str) -> AppResult<Base> {
+    let columns = table_columns(client, schema, table).await?;
+    Ok(Base {
+        foreign_keys: table_foreign_keys(client, schema, table).await?,
+        exprs: columns.iter().map(|c| base_column(&c.name)).collect(),
+        order: columns
+            .iter()
+            .filter(|c| c.is_primary_key)
+            .map(|c| base_column(&c.name))
+            .collect(),
+        source: format!("{}.{} AS {BASE}", quote_ident(schema), quote_ident(table)),
+        columns,
+        query: None,
+    })
 }
 
 fn expansion_alias(index: usize) -> String {
@@ -225,14 +261,12 @@ fn expansion_column(alias: &str, table: &str, column: &str) -> String {
     )
 }
 
-fn expansion_join(from: &str, alias: &str, foreign_key: &ForeignKey) -> String {
-    let on = foreign_key
-        .columns
+/// `from` holds the SQL of each of the foreign key's columns, in the row it is expanded from.
+fn expansion_join(from: &[String], alias: &str, foreign_key: &ForeignKey) -> String {
+    let on = from
         .iter()
         .zip(&foreign_key.referenced_columns)
-        .map(|(column, referenced)| {
-            format!("{from}.{} = {alias}.{}", quote_ident(column), quote_ident(referenced))
-        })
+        .map(|(column, referenced)| format!("{column} = {alias}.{}", quote_ident(referenced)))
         .collect::<Vec<_>>()
         .join(" AND ");
     format!(
@@ -317,7 +351,7 @@ mod tests {
             referenced_columns: vec!["x".into(), "y".into()],
         };
         assert_eq!(
-            expansion_join("e0", "e1", &foreign_key),
+            expansion_join(&[r#"e0."a""#.into(), r#"e0."b""#.into()], "e1", &foreign_key),
             concat!("\n", r#"LEFT JOIN "s"."r" AS e1 ON e0."a" = e1."x" AND e0."b" = e1."y""#)
         );
     }
