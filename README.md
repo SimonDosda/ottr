@@ -129,3 +129,7 @@ Type-check the frontend:
 ```bash
 npx tsc --noEmit
 ```
+
+## License
+
+[MIT](LICENSE)
