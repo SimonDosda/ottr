@@ -1,3 +1,4 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
 import type { ConnectionProfile_Serialize } from "./bindings";
 import { ConnectionForm } from "./features/connections/ConnectionForm";
@@ -65,7 +66,15 @@ export default function App() {
                 ? "Add a connection to start exploring."
                 : "Open a connection and pick a table."
             }
-          />
+          >
+            <button
+              type="button"
+              onClick={() => openUrl("https://ko-fi.com/cottr")}
+              className="mt-6 rounded-full px-3 py-1 text-xs text-ink-500 hover:bg-ink-800 hover:text-ink-200"
+            >
+              ☕ Enjoying OTTR? Buy me a coffee
+            </button>
+          </EmptyState>
         )}
       </main>
     </div>

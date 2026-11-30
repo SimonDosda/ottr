@@ -35,6 +35,7 @@ pub fn run() {
         .expect("failed to export TypeScript bindings");
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(Sessions::default())
         .invoke_handler(builder.invoke_handler())
         .setup(|app| {

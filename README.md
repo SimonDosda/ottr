@@ -131,6 +131,10 @@ Type-check the frontend:
 npx tsc --noEmit
 ```
 
+## Support
+
+OTTR is free. If it saves you time, you can [buy me a coffee on Ko-fi](https://ko-fi.com/cottr) ☕
+
 ## License
 
 [MIT](LICENSE)
