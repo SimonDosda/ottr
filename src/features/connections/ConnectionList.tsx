@@ -66,7 +66,7 @@ export function ConnectionList({ profiles, editingId, onEdit, onNew, onSelectTab
                 </div>
 
                 {tree?.status === "error" && (
-                  <p className="py-1 pr-2 pl-5 text-xs break-words text-danger-400">{tree.error}</p>
+                  <p className="py-1 pr-2 pl-5 text-xs break-words whitespace-pre-wrap text-danger-400">{tree.error}</p>
                 )}
                 {tree?.status === "ready" && tree.views.length > 0 && (
                   <ViewList views={tree.views} onSelect={onSelectTable} />

@@ -108,7 +108,11 @@ export function CellEditor({ initial, column, onSave, onCancel }: Props) {
           onKeyDown={onKeyDown}
         />
       )}
-      {error && <p className="rounded bg-danger-950 px-2 py-1 text-xs text-danger-300">{error}</p>}
+      {error && (
+        <p className="rounded bg-danger-950 px-2 py-1 text-xs whitespace-pre-wrap text-danger-300">
+          {error}
+        </p>
+      )}
       {editor.kind !== "choice" && (
         <div className="flex items-center gap-1.5">
           <span className="flex-1 text-[11px] text-ink-500">

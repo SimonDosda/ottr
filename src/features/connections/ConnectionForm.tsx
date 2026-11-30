@@ -165,7 +165,7 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
 
       {status && (
         <p
-          className={`rounded px-3 py-2 text-xs break-words ${
+          className={`rounded px-3 py-2 text-xs break-words whitespace-pre-wrap ${
             status.kind === "error"
               ? "bg-danger-950 text-danger-300"
               : status.kind === "ok"

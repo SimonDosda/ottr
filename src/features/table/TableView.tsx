@@ -403,7 +403,9 @@ export function TableView({ table }: { table: SelectedTable }) {
       )}
 
       {load.status === "error" && (
-        <p className="mx-4 mt-3 rounded bg-danger-950 px-3 py-2 text-xs text-danger-300">{load.error}</p>
+        <p className="mx-4 mt-3 rounded bg-danger-950 px-3 py-2 text-xs whitespace-pre-wrap text-danger-300">
+          {load.error}
+        </p>
       )}
 
       <div className="flex-1 overflow-auto">
