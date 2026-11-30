@@ -14,6 +14,7 @@ export const commands = {
 	connect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("connect", { id }, options),
 	disconnect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("disconnect", { id }, options),
 	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
+	listColumns: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableColumn[]>("list_columns", { connectionId }, options),
 	fetchTablePage: (connectionId: string, schema: string, table: string, request: PageRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<TablePage_Serialize>("fetch_table_page", { connectionId, schema, table, request }, options),
 	updateCell: (connectionId: string, schema: string, table: string, update: CellUpdate_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("update_cell", { connectionId, schema, table, update }, options),
 	listViews: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedView_Serialize[]>("list_views", { connectionId }, options),
@@ -265,6 +266,13 @@ export type Sort_Serialize = {
 };
 
 export type SslMode = "disable" | "prefer" | "require";
+
+export type TableColumn = {
+	schema: string,
+	table: string,
+	name: string,
+	dataType: string,
+};
 
 export type TableInfo = {
 	schema: string,

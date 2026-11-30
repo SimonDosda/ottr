@@ -60,6 +60,44 @@ pub async fn list_tables(client: &Client) -> AppResult<Vec<TableInfo>> {
         .collect())
 }
 
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TableColumn {
+    pub schema: String,
+    pub table: String,
+    pub name: String,
+    pub data_type: String,
+}
+
+pub async fn list_columns(client: &Client) -> AppResult<Vec<TableColumn>> {
+    let rows = client
+        .query(
+            "SELECT n.nspname, c.relname, a.attname::text, format_type(a.atttypid, a.atttypmod)
+             FROM pg_attribute a
+             JOIN pg_class c ON c.oid = a.attrelid
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
+               AND NOT c.relispartition
+               AND n.nspname <> 'information_schema'
+               AND n.nspname NOT LIKE 'pg\\_%'
+               AND a.attnum > 0
+               AND NOT a.attisdropped
+             ORDER BY n.nspname, c.relname, a.attnum",
+            &[],
+        )
+        .await?;
+
+    Ok(rows
+        .iter()
+        .map(|row| TableColumn {
+            schema: row.get(0),
+            table: row.get(1),
+            name: row.get(2),
+            data_type: row.get(3),
+        })
+        .collect())
+}
+
 pub async fn table_columns(client: &Client, schema: &str, table: &str) -> AppResult<Vec<ColumnInfo>> {
     let rows = client
         .query(

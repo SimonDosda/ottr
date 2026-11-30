@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { commands, type SavedView, type TableInfo } from "../bindings";
+import { commands, type SavedView, type TableColumn, type TableInfo } from "../bindings";
 
 export type Tree =
   | { status: "connecting" }
@@ -10,10 +10,12 @@ export type SelectedTable = { connectionId: string; schema: string; name: string
 
 type ExplorerState = {
   trees: Record<string, Tree>;
+  columns: Record<string, TableColumn[]>;
   selected: SelectedTable | null;
   open: (connectionId: string) => Promise<void>;
   close: (connectionId: string) => Promise<void>;
   refresh: (connectionId: string) => Promise<void>;
+  loadColumns: (connectionId: string) => Promise<void>;
   select: (table: SelectedTable | null) => void;
   saveView: (view: SavedView) => Promise<void>;
   deleteView: (view: SavedView) => Promise<void>;
@@ -23,6 +25,15 @@ const byName = (a: SavedView, b: SavedView) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
 export const useExplorer = create<ExplorerState>((set, get) => {
+  const loadingColumns = new Map<string, Promise<void>>();
+
+  const forgetColumns = (connectionId: string) => {
+    loadingColumns.delete(connectionId);
+    const columns = { ...get().columns };
+    delete columns[connectionId];
+    set({ columns });
+  };
+
   const setTree = (connectionId: string, tree: Tree) =>
     set((s) => ({ trees: { ...s.trees, [connectionId]: tree } }));
 
@@ -33,6 +44,7 @@ export const useExplorer = create<ExplorerState>((set, get) => {
 
   const loadTree = async (connectionId: string, connectFirst: boolean) => {
     setTree(connectionId, { status: "connecting" });
+    forgetColumns(connectionId);
     try {
       if (connectFirst) await commands.connect(connectionId);
       const [tables, views] = await Promise.all([
@@ -47,11 +59,29 @@ export const useExplorer = create<ExplorerState>((set, get) => {
 
   return {
     trees: {},
+    columns: {},
     selected: null,
     open: (connectionId) => loadTree(connectionId, true),
     refresh: (connectionId) => loadTree(connectionId, false),
+    loadColumns: (connectionId) => {
+      let loading = loadingColumns.get(connectionId);
+      if (!loading) {
+        loading = commands.listColumns(connectionId).then(
+          (columns) => {
+            if (loadingColumns.get(connectionId) === loading)
+              set((s) => ({ columns: { ...s.columns, [connectionId]: columns } }));
+          },
+          () => {
+            if (loadingColumns.get(connectionId) === loading) loadingColumns.delete(connectionId);
+          },
+        );
+        loadingColumns.set(connectionId, loading);
+      }
+      return loading;
+    },
     close: async (connectionId) => {
       await commands.disconnect(connectionId);
+      forgetColumns(connectionId);
       const trees = { ...get().trees };
       delete trees[connectionId];
       const selected = get().selected?.connectionId === connectionId ? null : get().selected;

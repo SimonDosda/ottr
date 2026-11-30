@@ -3,7 +3,7 @@ use tauri::State;
 use crate::error::AppResult;
 use crate::pg::browse::{self, PageRequest, TablePage};
 use crate::pg::edit::{self, CellUpdate};
-use crate::pg::introspect::{self, TableInfo};
+use crate::pg::introspect::{self, TableColumn, TableInfo};
 use crate::pg::sql::TextRow;
 use crate::state::Sessions;
 
@@ -17,6 +17,16 @@ pub async fn list_tables(
 ) -> AppResult<Vec<TableInfo>> {
     let client = sessions.client(&connection_id)?;
     introspect::list_tables(&client).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn list_columns(
+    sessions: State<'_, Sessions>,
+    connection_id: String,
+) -> AppResult<Vec<TableColumn>> {
+    let client = sessions.client(&connection_id)?;
+    introspect::list_columns(&client).await
 }
 
 #[tauri::command]

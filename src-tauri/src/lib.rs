@@ -21,6 +21,7 @@ pub fn run() {
         commands::connections::connect,
         commands::connections::disconnect,
         commands::explorer::list_tables,
+        commands::explorer::list_columns,
         commands::explorer::fetch_table_page,
         commands::explorer::update_cell,
         commands::views::list_views,

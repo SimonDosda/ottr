@@ -412,7 +412,13 @@ export function TableView({ table }: { table: SelectedTable }) {
       </header>
 
       {showingSql && panelSql !== null && (
-        <SqlPanel sql={panelSql} isCustom={sql !== null} onRun={runSql} onReset={resetSql} />
+        <SqlPanel
+          connectionId={table.connectionId}
+          sql={panelSql}
+          isCustom={sql !== null}
+          onRun={runSql}
+          onReset={resetSql}
+        />
       )}
 
       {load.status === "error" && (
