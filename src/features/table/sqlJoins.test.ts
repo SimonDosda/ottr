@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addJoin, joinedKeys, removeJoin, type JoinKey } from "./sqlJoins";
+import { addJoin, editTargets, joinedKeys, removeJoin, type JoinKey } from "./sqlJoins";
 import { setFilter, setSort } from "./sqlEdits";
 
 const tables: Record<string, string[]> = {
@@ -134,5 +134,78 @@ ORDER BY value DESC`);
     const sql = "SELECT t.entity_id FROM customer_datapoint t JOIN entity e ON e.id = t.entity_id";
     expect(joinedKeys(sql, ["entity_id"], [entityKey])).toEqual([]);
     expect(removeJoin(sql, ["entity_id"], entityKey)).toBe(sql);
+  });
+});
+
+describe("edit targets", () => {
+  const origin = (table: string, column: string, primaryKey = ["id"]) => ({
+    schema: "public",
+    table,
+    column,
+    primaryKey,
+  });
+
+  test("columns are editable when their table's key is in the result", () => {
+    const targets = editTargets(datapoints, names, [
+      null,
+      origin("customer_datapoint", "entity_id"),
+      origin("customer_datapoint", "company"),
+    ]);
+    expect(targets).toEqual([null, null, null]);
+
+    const withKey = editTargets(
+      "SELECT id, company, value->>'value' AS v FROM customer_datapoint",
+      ["id", "company", "v"],
+      [origin("customer_datapoint", "id"), origin("customer_datapoint", "company"), null],
+    );
+    expect(withKey[1]).toMatchObject({ column: "company", key: [{ column: "id", index: 0 }] });
+    expect(withKey[2]).toBeNull();
+  });
+
+  test("each occurrence of a table joined to itself uses its own key", () => {
+    const sql =
+      'SELECT staff.id, staff.name, manager.id AS "manager.id", manager.name AS "manager.name" FROM staff LEFT JOIN public.staff AS manager ON manager.id = staff.manager_id';
+    const targets = editTargets(
+      sql,
+      ["id", "name", "manager.id", "manager.name"],
+      [
+        origin("staff", "id"),
+        origin("staff", "name"),
+        origin("staff", "id"),
+        origin("staff", "name"),
+      ],
+    );
+    expect(targets[1]).toMatchObject({ instance: "staff", key: [{ column: "id", index: 0 }] });
+    expect(targets[3]).toMatchObject({ instance: "manager", key: [{ column: "id", index: 2 }] });
+  });
+
+  test("a composite key needs all its columns", () => {
+    const pair = (column: string) => origin("pair", column, ["y", "x"]);
+    expect(
+      editTargets("SELECT x, label FROM pair", ["x", "label"], [pair("x"), pair("label")])[1],
+    ).toBeNull();
+    expect(
+      editTargets(
+        "SELECT x, y, label FROM pair",
+        ["x", "y", "label"],
+        [pair("x"), pair("y"), pair("label")],
+      )[2],
+    ).toMatchObject({
+      key: [
+        { column: "y", index: 1 },
+        { column: "x", index: 0 },
+      ],
+    });
+  });
+
+  test("subqueries over the same table are told apart by their alias", () => {
+    const sql =
+      "SELECT a.id, b.id AS id2, a.name FROM (SELECT * FROM staff) a, (SELECT * FROM staff) b";
+    const targets = editTargets(
+      sql,
+      ["id", "id2", "name"],
+      [origin("staff", "id"), origin("staff", "id"), origin("staff", "name")],
+    );
+    expect(targets[2]).toMatchObject({ instance: "a", key: [{ column: "id", index: 0 }] });
   });
 });

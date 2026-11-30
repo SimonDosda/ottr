@@ -23,7 +23,14 @@ import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
 import { SqlPanel } from "./SqlPanel";
 import * as sqlEdits from "./sqlEdits";
-import { addJoin, joinedKeys, removeJoin, type TableColumns } from "./sqlJoins";
+import {
+  addJoin,
+  editTargets,
+  joinedKeys,
+  removeJoin,
+  type EditTarget,
+  type TableColumns,
+} from "./sqlJoins";
 
 const PAGE_SIZE = 50;
 
@@ -123,6 +130,10 @@ export function TableView({ table }: { table: SelectedTable }) {
   const saveView = useExplorer((s) => s.saveView);
   const columnCache = useExplorer((s) => s.columns[table.connectionId]);
   const loadColumns = useExplorer((s) => s.loadColumns);
+
+  useEffect(() => {
+    if (sql !== null && !columnCache) void loadColumns(table.connectionId);
+  }, [sql, columnCache, loadColumns, table.connectionId]);
   const [columns, setColumns] = useState<GridColumn[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [load, setLoad] = useState<Load>({ status: "loading", page: null });
@@ -133,6 +144,8 @@ export function TableView({ table }: { table: SelectedTable }) {
   /** Columns removed from custom SQL with the grid, as they were written, to add them back. */
   const [removed, setRemoved] = useState<{ ref: ColumnRef; text: string }[]>([]);
   const [editError, setEditError] = useState<string | null>(null);
+  /** The SQL the shown page was read with, which its columns match. */
+  const [pageSql, setPageSql] = useState<string | null>(null);
 
   /**
    * Custom SQL has its own expansions, applied on top of it. Its sort, filters and column order
@@ -159,6 +172,7 @@ export function TableView({ table }: { table: SelectedTable }) {
           if (stale) return;
           setLoad({ status: "ready", page });
           setColumns(gridColumns(page, table));
+          setPageSql(sql);
         })
         .catch((e) => !stale && setLoad({ status: "error", error: String(e) }))
         .finally(() => !stale && setColumnsChanging(false));
@@ -356,9 +370,16 @@ export function TableView({ table }: { table: SelectedTable }) {
 
   const arranged = arrange(columns, custom ? [] : order);
 
+  const targets = custom && page && pageSql ? editTargets(pageSql, names, page.origins) : [];
+
+  /** Custom SQL's own columns are edited in the table they come from, when its key is shown. */
   const visibleColumns = arranged
     .filter((c) => !hidden.some((h) => isColumn(h, c)))
-    .map((c) => ({ ...c, width: widths.find((w) => isColumn(w, c))?.width }));
+    .map((c) => ({
+      ...c,
+      width: widths.find((w) => isColumn(w, c))?.width,
+      ...(custom && { rowKey: isOwnColumn(c) ? targets[c.index]?.key : undefined }),
+    }));
 
   /** Custom SQL's own columns are moved in its SELECT list. */
   const changeOrder = (column: GridColumn, target: GridColumn, before: boolean) => {
@@ -416,6 +437,45 @@ export function TableView({ table }: { table: SelectedTable }) {
   };
 
   const panelSql = sql ?? generatedSql;
+
+  /**
+   * Updates the table row the cell comes from, then that row's values wherever the page shows it:
+   * a joined row often appears on many rows. A key change reloads the page instead.
+   */
+  const editSqlCell = async (rowIndex: number, column: GridColumn, value: string | null) => {
+    const target = targets[column.index];
+    if (load.status !== "ready" || !target) return;
+    const { page } = load;
+    const keyValues = target.key.map((k) => page.rows[rowIndex][k.index]);
+    const updated = await commands.updateCell(table.connectionId, target.schema, target.table, {
+      key: target.key.map((k, i) => ({ column: k.column, value: keyValues[i] ?? "" })),
+      column: target.column,
+      value,
+    });
+    const tableColumns = (columnCache ?? [])
+      .filter((c) => c.schema === target.schema && c.table === target.table)
+      .map((c) => c.name);
+    if (target.primaryKey.includes(target.column) || tableColumns.length !== updated.length) {
+      setReloadKey((k) => k + 1);
+      return;
+    }
+    const isEditedRow = (other: EditTarget, row: (string | null)[]) =>
+      other.schema === target.schema &&
+      other.table === target.table &&
+      other.key.every((k, i) => row[k.index] === keyValues[i]);
+    const replace = (row: (string | null)[]) =>
+      row.map((cell, j) => {
+        const other = targets[j];
+        return other && isEditedRow(other, row)
+          ? updated[tableColumns.indexOf(other.column)]
+          : cell;
+      });
+    setLoad((prev) =>
+      prev.status === "ready"
+        ? { ...prev, page: { ...prev.page, rows: prev.page.rows.map(replace) } }
+        : prev,
+    );
+  };
 
   /**
    * Every copy of the edited row on the page is updated: the same referenced row often appears
@@ -614,7 +674,7 @@ export function TableView({ table }: { table: SelectedTable }) {
             filters={currentFilters}
             onFiltersChange={filterBy}
             canSortAndFilter={custom ? isOwnColumn : undefined}
-            onCellEdit={sql === null && load.status === "ready" ? editCell : undefined}
+            onCellEdit={load.status === "ready" ? (custom ? editSqlCell : editCell) : undefined}
             expanded={custom ? [...sqlExpand, ...sqlJoins] : expand}
             onToggleExpand={toggleExpand}
             onHideColumn={hideColumn}

@@ -1,3 +1,4 @@
+use serde::Serialize;
 use tokio_postgres::error::ErrorPosition;
 use tokio_postgres::Client;
 
@@ -13,6 +14,17 @@ const DESCRIBE: &str = "SELECT * FROM (\n";
 /// outside would read all of its rows.
 pub(crate) const SOURCE: &str = "(SELECT q.*, row_number() OVER () FROM (SELECT * FROM (\n";
 const ROW: &str = "__row";
+
+/// The table column a result column comes from, in a table with a primary key.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ColumnOrigin {
+    pub schema: String,
+    pub table: String,
+    pub column: String,
+    /// The table's primary key columns.
+    pub primary_key: Vec<String>,
+}
 
 /// A query the user wrote, kept to locate Postgres' errors in their own text.
 pub struct UserQuery {
@@ -80,6 +92,7 @@ pub async fn base(client: &Client, sql: &str, paging: &str) -> AppResult<Base> {
     let origins: Vec<Option<(u32, i16)>> =
         result.iter().map(|c| c.table_oid().zip(c.column_id())).collect();
     let foreign_keys = query_foreign_keys(client, &columns, &origins).await?;
+    let column_origins = column_origins(client, &origins).await?;
 
     let internal: Vec<String> = (0..columns.len()).map(|i| quote_ident(&format!("c{i}"))).collect();
     let names = internal
@@ -96,7 +109,55 @@ pub async fn base(client: &Client, sql: &str, paging: &str) -> AppResult<Base> {
         columns,
         foreign_keys,
         query: Some(user),
+        origins: column_origins,
     })
+}
+
+/// Only columns of plain tables with a primary key, whose rows a cell edit can find.
+async fn column_origins(
+    client: &Client,
+    origins: &[Option<(u32, i16)>],
+) -> AppResult<Vec<Option<ColumnOrigin>>> {
+    let (tables, columns): (Vec<u32>, Vec<i16>) = origins.iter().flatten().copied().unzip();
+    let mut result = vec![None; origins.len()];
+    if tables.is_empty() {
+        return Ok(result);
+    }
+    let rows = client
+        .query(
+            "SELECT o.i::int,
+                    n.nspname::text,
+                    c.relname::text,
+                    a.attname::text,
+                    ARRAY(SELECT k.attname::text
+                          FROM pg_index ix
+                          CROSS JOIN unnest(ix.indkey) WITH ORDINALITY AS key(attnum, position)
+                          JOIN pg_attribute k ON k.attrelid = ix.indrelid AND k.attnum = key.attnum
+                          WHERE ix.indrelid = c.oid AND ix.indisprimary
+                          ORDER BY key.position)
+             FROM unnest($1::oid[], $2::int2[]) WITH ORDINALITY AS o(rel, attnum, i)
+             JOIN pg_class c ON c.oid = o.rel AND c.relkind IN ('r', 'p')
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             JOIN pg_attribute a ON a.attrelid = o.rel AND a.attnum = o.attnum",
+            &[&tables, &columns],
+        )
+        .await?;
+    let positions: Vec<usize> =
+        origins.iter().enumerate().filter(|(_, o)| o.is_some()).map(|(i, _)| i).collect();
+    for row in rows {
+        let primary_key: Vec<String> = row.get(4);
+        if primary_key.is_empty() {
+            continue;
+        }
+        let i: i32 = row.get(0);
+        result[positions[i as usize - 1]] = Some(ColumnOrigin {
+            schema: row.get(1),
+            table: row.get(2),
+            column: row.get(3),
+            primary_key,
+        });
+    }
+    Ok(result)
 }
 
 async fn query_foreign_keys(

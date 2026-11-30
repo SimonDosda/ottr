@@ -57,6 +57,15 @@ export type ColumnInfo_Serialize = {
 	enumValues: string[] | null,
 };
 
+/**  The table column a result column comes from, in a table with a primary key. */
+export type ColumnOrigin = {
+	schema: string,
+	table: string,
+	column: string,
+	/**  The table's primary key columns. */
+	primaryKey: string[],
+};
+
 export type ColumnRef = ColumnRef_Serialize | ColumnRef_Deserialize;
 
 export type ColumnRef_Deserialize = {
@@ -298,6 +307,11 @@ export type TablePage_Deserialize = {
 	 *  reads custom SQL, which is paged inside its FROM item.
 	 */
 	from: string,
+	/**
+	 *  For custom SQL, the table column each of `columns` comes from, when its rows can be edited.
+	 *  Empty for a table.
+	 */
+	origins: (ColumnOrigin | null)[],
 };
 
 export type TablePage_Serialize = {
@@ -314,4 +328,9 @@ export type TablePage_Serialize = {
 	 *  reads custom SQL, which is paged inside its FROM item.
 	 */
 	from: string,
+	/**
+	 *  For custom SQL, the table column each of `columns` comes from, when its rows can be edited.
+	 *  Empty for a table.
+	 */
+	origins: (ColumnOrigin | null)[],
 };

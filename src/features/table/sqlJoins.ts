@@ -358,3 +358,66 @@ export function removeJoin(text: string, names: string[], key: JoinKey): string 
     );
   return applyEdits(query.text, edits);
 }
+
+/** The table column a result column comes from, in a table with a primary key. */
+export type ColumnOrigin = { schema: string; table: string; column: string; primaryKey: string[] };
+
+/** Where an edit of a result column goes, and the result columns holding its row's key. */
+export type EditTarget = ColumnOrigin & {
+  /** The table's occurrence in the query, told apart by its qualifier when joined twice. */
+  instance: string;
+  key: { column: string; index: number }[];
+};
+
+/**
+ * A result column can be edited when the full primary key of its table is in the result too,
+ * from the same occurrence of the table. The SQL's qualifiers tell occurrences apart.
+ */
+export function editTargets(
+  text: string,
+  names: string[],
+  origins: (ColumnOrigin | null)[],
+): (EditTarget | null)[] {
+  const query = parse(text);
+  const columns = query && columnsOf(query, names);
+  const sources = query ? readSources(query) : [];
+  const qualifierOf = (source: Source) => namePath(source.qualifier).join(".");
+  const sameTable = (a: ColumnOrigin, b: ColumnOrigin) =>
+    a.schema === b.schema && a.table === b.table;
+
+  const instanceOf = (i: number): string | null => {
+    const origin = origins[i];
+    if (!origin) return null;
+    const path = columns ? namePath(columns[i].expr) : [];
+    if (path.length >= 2) {
+      const parts = path.slice(0, -1);
+      const source = sources.find(
+        (s) =>
+          qualifierOf(s) === parts.join(".") ||
+          (parts.length === 2 && s.table?.[0] === parts[0] && s.table[1] === parts[1]),
+      );
+      return source ? qualifierOf(source) : parts.join(".");
+    }
+    const ofTable = sources.filter(
+      (s) => s.table?.[0] === origin.schema && s.table[1] === origin.table,
+    );
+    if (ofTable.length === 1) return qualifierOf(ofTable[0]);
+    return sources.length <= 1 ? "" : null;
+  };
+  const instances = origins.map((_, i) => instanceOf(i));
+
+  return origins.map((origin, i) => {
+    const instance = instances[i];
+    if (!origin || instance === null) return null;
+    const key = origin.primaryKey.map((column) => {
+      const found = origins.flatMap((other, j) =>
+        other && sameTable(other, origin) && other.column === column && instances[j] === instance
+          ? [j]
+          : [],
+      );
+      return found.length === 1 ? { column, index: found[0] } : null;
+    });
+    if (key.some((k) => k === null)) return null;
+    return { ...origin, instance, key: key as EditTarget["key"] };
+  });
+}

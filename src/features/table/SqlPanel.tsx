@@ -69,7 +69,7 @@ export function SqlPanel({ connectionId, sql, isCustom, onRun, onReset }: Props)
           {formatError
             ? `Could not format: ${formatError}`
             : isCustom
-              ? "Custom SQL: the grid's sort, filters, column moves and foreign key expansions edit it. Cells can't be edited."
+              ? "Custom SQL: the grid's sort, filters, column moves and foreign key expansions edit it. Cells can be edited when their table's primary key is shown."
               : "Generated from the shown columns, filters, sort and expansions. Edit it to run your own query."}
         </span>
         {isCustom && (

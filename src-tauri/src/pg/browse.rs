@@ -3,7 +3,7 @@ use tokio_postgres::Client;
 
 use crate::error::{AppError, AppResult};
 use crate::pg::introspect::{table_columns, table_foreign_keys, ColumnInfo, ForeignKey};
-use crate::pg::query::{self, UserQuery};
+use crate::pg::query::{self, ColumnOrigin, UserQuery};
 use crate::pg::sql::{quote_ident, quote_literal, text_rows, TextRow};
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -20,6 +20,9 @@ pub struct TablePage {
     /// The rest of the query: FROM, joins, conditions and order, without paging unless the page
     /// reads custom SQL, which is paged inside its FROM item.
     pub from: String,
+    /// For custom SQL, the table column each of `columns` comes from, when its rows can be edited.
+    /// Empty for a table.
+    pub origins: Vec<Option<ColumnOrigin>>,
 }
 
 /// Columns of the row a foreign key references, joined into the page.
@@ -61,6 +64,7 @@ pub(crate) struct Base {
     /// Keeps the order stable when sort values tie: the primary key, or the query's own order.
     pub order: Vec<String>,
     pub query: Option<UserQuery>,
+    pub origins: Vec<Option<ColumnOrigin>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
@@ -110,10 +114,11 @@ pub async fn fetch_page(
     request: &PageRequest,
 ) -> AppResult<TablePage> {
     let paging = format!("LIMIT {} OFFSET {}", request.limit + 1, request.offset);
-    let Base { columns, foreign_keys, exprs, source, paged, order, query } = match &request.sql {
-        Some(sql) => query::base(client, sql, &paging).await?,
-        None => table_base(client, schema, table).await?,
-    };
+    let Base { columns, foreign_keys, exprs, source, paged, order, query, origins } =
+        match &request.sql {
+            Some(sql) => query::base(client, sql, &paging).await?,
+            None => table_base(client, schema, table).await?,
+        };
     let base_expr = |name: &str| {
         columns
             .iter()
@@ -228,7 +233,7 @@ pub async fn fetch_page(
     let has_more = rows.len() > request.limit as usize;
     rows.truncate(request.limit as usize);
 
-    Ok(TablePage { columns, foreign_keys, expansions, rows, has_more, select, from })
+    Ok(TablePage { columns, foreign_keys, expansions, rows, has_more, select, from, origins })
 }
 
 async fn table_base(client: &Client, schema: &str, table: &str) -> AppResult<Base> {
@@ -245,6 +250,7 @@ async fn table_base(client: &Client, schema: &str, table: &str) -> AppResult<Bas
         paged: false,
         columns,
         query: None,
+        origins: Vec::new(),
     })
 }
 
