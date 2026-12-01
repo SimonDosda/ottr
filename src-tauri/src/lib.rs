@@ -47,6 +47,10 @@ pub fn run() {
             app.manage(ProfileStore::new(config_dir.clone()));
             app.manage(PasswordStore::new(config_dir.clone()));
             app.manage(ViewStore::new(config_dir));
+            // Tauri relaunches after an update with `open -g`, which leaves the app in the background
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_focus();
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
