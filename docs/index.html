@@ -117,6 +117,35 @@
       font-size: 13px;
     }
 
+    .command-label { margin: 28px 0 8px; font-size: 13px; color: var(--muted); }
+
+    .command {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 100%;
+      padding: 6px 6px 6px 16px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface);
+      font: 13px/1.5 "Geist Mono", ui-monospace, monospace;
+    }
+
+    .command code { min-width: 0; overflow-x: auto; white-space: nowrap; }
+
+    .command button {
+      flex: none;
+      padding: 6px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--surface-2);
+      color: var(--text);
+      font: 500 12px "Geist", ui-sans-serif, system-ui, sans-serif;
+      cursor: pointer;
+    }
+
+    .command button:hover { background: var(--line); }
+
     .window {
       margin: 48px auto 0;
       max-width: 940px;
@@ -309,6 +338,11 @@
       <p class="meta" id="download-meta">Free and open source · macOS, Windows and Linux</p>
       <div class="others" id="others"></div>
 
+      <div id="terminal">
+        <p class="command-label">On macOS and Linux, install from the terminal, with no security prompt:</p>
+        <div class="command"><code>curl -fsSL https://simondosda.github.io/ottr/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
+      </div>
+
       <div class="window" aria-hidden="true">
         <div class="titlebar"><i></i><i></i><i></i></div>
         <div class="app">
@@ -365,11 +399,12 @@
 
     <section id="install">
       <h2>First launch</h2>
-      <p class="sub">OTTR isn't notarized by Apple or signed by Microsoft yet, so your system asks once before opening it.</p>
+      <p class="sub">OTTR isn't notarized by Apple or signed by Microsoft yet, so your system asks once before opening it. The terminal command above skips that on macOS and Linux.</p>
       <div class="install">
         <div class="card">
           <h3>macOS</h3>
           <ol>
+            <li>Run the terminal command above, and you're done. Or:</li>
             <li>Open the <b>.dmg</b> and drag OTTR to Applications.</li>
             <li>Open OTTR. When macOS says it can't verify it, click <b>Done</b>.</li>
             <li>Go to <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</li>
@@ -385,7 +420,8 @@
         <div class="card">
           <h3>Linux</h3>
           <ol>
-            <li>Install the <b>.deb</b> or <b>.rpm</b>, or make the <b>.AppImage</b> executable and run it.</li>
+            <li>Run the terminal command above to get the <b>AppImage</b>, which updates itself. It needs <b>FUSE 2</b>.</li>
+            <li>Or install the <b>.deb</b> or <b>.rpm</b>, or make the <b>.AppImage</b> executable and run it.</li>
             <li>Saved passwords need a keyring such as <b>GNOME Keyring</b> or <b>KWallet</b>.</li>
           </ol>
         </div>
@@ -435,11 +471,19 @@
       return null;
     }
 
+    document.getElementById("copy").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+      button.textContent = "Copied";
+      setTimeout(() => (button.textContent = "Copy"), 1500);
+    });
+
     (async () => {
       const [release, platform] = await Promise.all([
         fetch("https://api.github.com/repos/SimonDosda/ottr/releases/latest").then((r) => (r.ok ? r.json() : null)).catch(() => null),
         detectPlatform(),
       ]);
+      if (platform === "windows") document.getElementById("terminal").hidden = true;
       if (!release) return;
 
       const urls = {};
