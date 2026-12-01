@@ -22,26 +22,18 @@ Connect, browse schemas, explore table data and edit values.
 
 ## Install
 
-On **macOS** and **Linux**, install OTTR from a terminal:
+On **macOS** and **Linux**, install is one line in your terminal:
 
 ```bash
 curl -fsSL https://simondosda.github.io/ottr/install.sh | sh
 ```
 
-- **macOS**: installs `OTTR.app` in `/Applications` and opens it, without the "Apple could not verify OTTR" warning.
+- **macOS**: installs `OTTR.app` in `/Applications` and opens it.
 - **Linux** (x86_64): installs the AppImage as `~/.local/bin/ottr` and adds OTTR to your applications menu. It needs FUSE 2; the script tells you how to install it if it is missing. Saved passwords need a Secret Service provider such as GNOME Keyring or KWallet.
 
 OTTR then updates itself: when a new version is out, it downloads it in the background and offers to restart.
 
-On **Windows**, or to install by hand, download OTTR from **[simondosda.github.io/ottr](https://simondosda.github.io/ottr/)** or pick the installer for your system from the [latest release](https://github.com/SimonDosda/ottr/releases/latest):
-
-- **macOS**: the `.dmg` for Apple Silicon (`aarch64`) or Intel (`x64`).
-- **Windows**: the `.msi` or the `-setup.exe`.
-- **Linux**: the `.AppImage`, `.deb` or `.rpm`. Only the AppImage updates itself.
-
-**First launch on macOS from the `.dmg`.** OTTR is signed but not notarized by Apple, so macOS blocks it the first time with "Apple could not verify OTTR is free of malware". Click **Done**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**, then confirm. You only need to do this once.
-
-**First launch on Windows.** SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**.
+On **Windows**, run the `.msi` installer from the [latest release](https://github.com/SimonDosda/ottr/releases/latest). SmartScreen may show "Windows protected your PC": click **More info**, then **Run anyway**.
 
 ## Getting started
 

@@ -66,6 +66,8 @@
     nav .links a { color: var(--muted); text-decoration: none; }
     nav .links a:hover { color: var(--text); }
 
+    [hidden] { display: none !important; }
+
     .hero { text-align: center; padding: 56px 0 40px; }
 
     .hero img.icon { width: 112px; height: 112px; }
@@ -331,17 +333,17 @@
       <h1>Databases.<br><span>Made delightful.</span></h1>
       <p class="lead">A modern PostgreSQL client. Powerful enough for serious development, simple enough to feel immediately understandable.</p>
 
-      <a class="download" id="download" href="https://github.com/SimonDosda/ottr/releases/latest">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14"/></svg>
-        <span id="download-label">Download OTTR</span>
-      </a>
-      <p class="meta" id="download-meta">Free and open source · macOS, Windows and Linux</p>
-      <div class="others" id="others"></div>
-
       <div id="terminal">
-        <p class="command-label">On macOS and Linux, install from the terminal, with no security prompt:</p>
+        <p class="command-label">Install is one line in your terminal, on macOS and Linux:</p>
         <div class="command"><code>curl -fsSL https://simondosda.github.io/ottr/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
       </div>
+
+      <a class="download" id="download" href="https://github.com/SimonDosda/ottr/releases/latest" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14"/></svg>
+        Download for Windows
+      </a>
+      <p class="meta" id="download-meta">Free and open source · macOS, Windows and Linux</p>
+      <div class="others" id="others"><a id="windows-link" href="https://github.com/SimonDosda/ottr/releases/latest">On Windows? Download the installer</a></div>
 
       <div class="window" aria-hidden="true">
         <div class="titlebar"><i></i><i></i><i></i></div>
@@ -398,31 +400,27 @@
     </section>
 
     <section id="install">
-      <h2>First launch</h2>
-      <p class="sub">OTTR isn't notarized by Apple or signed by Microsoft yet, so your system asks once before opening it. The terminal command above skips that on macOS and Linux.</p>
+      <h2>Install</h2>
+      <p class="sub">On macOS and Linux, run the command above. OTTR then updates itself.</p>
       <div class="install">
         <div class="card">
           <h3>macOS</h3>
           <ol>
-            <li>Run the terminal command above, and you're done. Or:</li>
-            <li>Open the <b>.dmg</b> and drag OTTR to Applications.</li>
-            <li>Open OTTR. When macOS says it can't verify it, click <b>Done</b>.</li>
-            <li>Go to <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</li>
-          </ol>
-        </div>
-        <div class="card">
-          <h3>Windows</h3>
-          <ol>
-            <li>Run the <b>.msi</b> or <b>-setup.exe</b> installer.</li>
-            <li>If SmartScreen shows "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>.</li>
+            <li>Installs <b>OTTR.app</b> in Applications and opens it.</li>
           </ol>
         </div>
         <div class="card">
           <h3>Linux</h3>
           <ol>
-            <li>Run the terminal command above to get the <b>AppImage</b>, which updates itself. It needs <b>FUSE 2</b>.</li>
-            <li>Or install the <b>.deb</b> or <b>.rpm</b>, or make the <b>.AppImage</b> executable and run it.</li>
+            <li>Installs OTTR in <b>~/.local/bin</b> and adds it to your applications menu. It needs <b>FUSE 2</b>.</li>
             <li>Saved passwords need a keyring such as <b>GNOME Keyring</b> or <b>KWallet</b>.</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h3>Windows</h3>
+          <ol>
+            <li>Run the <b>.msi</b> installer.</li>
+            <li>If SmartScreen shows "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>.</li>
           </ol>
         </div>
       </div>
@@ -450,27 +448,6 @@
   </div>
 
   <script>
-    const PLATFORMS = {
-      "mac-arm": { label: "macOS (Apple Silicon)", match: (n) => n.endsWith("_aarch64.dmg") },
-      "mac-intel": { label: "macOS (Intel)", match: (n) => n.endsWith("_x64.dmg") },
-      windows: { label: "Windows", match: (n) => n.endsWith(".msi") },
-      linux: { label: "Linux (AppImage)", match: (n) => n.endsWith(".AppImage") },
-    };
-
-    async function detectPlatform() {
-      const ua = navigator.userAgent;
-      if (/Windows/i.test(ua)) return "windows";
-      if (/Linux/i.test(ua) && !/Android/i.test(ua)) return "linux";
-      if (/Mac/i.test(ua)) {
-        try {
-          const { architecture } = await navigator.userAgentData.getHighEntropyValues(["architecture"]);
-          if (architecture === "x86") return "mac-intel";
-        } catch {}
-        return "mac-arm";
-      }
-      return null;
-    }
-
     document.getElementById("copy").addEventListener("click", async (event) => {
       const button = event.currentTarget;
       await navigator.clipboard.writeText(button.previousElementSibling.textContent);
@@ -478,40 +455,26 @@
       setTimeout(() => (button.textContent = "Copy"), 1500);
     });
 
-    (async () => {
-      const [release, platform] = await Promise.all([
-        fetch("https://api.github.com/repos/SimonDosda/ottr/releases/latest").then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        detectPlatform(),
-      ]);
-      if (platform === "windows") document.getElementById("terminal").hidden = true;
-      if (!release) return;
+    if (/Windows/i.test(navigator.userAgent)) {
+      document.getElementById("terminal").hidden = true;
+      document.getElementById("others").hidden = true;
+      document.getElementById("download").hidden = false;
+    }
 
-      const urls = {};
-      for (const [key, p] of Object.entries(PLATFORMS)) {
-        const asset = release.assets.find((a) => p.match(a.name));
-        if (asset) urls[key] = asset.browser_download_url;
-      }
+    (async () => {
+      const release = await fetch("https://api.github.com/repos/SimonDosda/ottr/releases/latest")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (!release) return;
 
       document.getElementById("download-meta").textContent =
         `Version ${release.tag_name.replace(/^v/, "")} · Free and open source`;
 
-      if (platform && urls[platform]) {
-        document.getElementById("download").href = urls[platform];
-        document.getElementById("download-label").textContent = `Download for ${PLATFORMS[platform].label}`;
+      const installer = release.assets.find((a) => a.name.endsWith(".msi"));
+      if (installer) {
+        document.getElementById("download").href = installer.browser_download_url;
+        document.getElementById("windows-link").href = installer.browser_download_url;
       }
-
-      const others = document.getElementById("others");
-      for (const [key, url] of Object.entries(urls)) {
-        if (key === platform) continue;
-        const link = document.createElement("a");
-        link.href = url;
-        link.textContent = PLATFORMS[key].label;
-        others.append(link);
-      }
-      const all = document.createElement("a");
-      all.href = release.html_url;
-      all.textContent = "All files";
-      others.append(all);
     })();
   </script>
 </body>
