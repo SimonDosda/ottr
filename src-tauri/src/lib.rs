@@ -9,6 +9,7 @@ use tauri_specta::{collect_commands, Builder};
 
 use state::Sessions;
 use storage::profiles::ProfileStore;
+use storage::secrets::PasswordStore;
 use storage::views::ViewStore;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -44,6 +45,7 @@ pub fn run() {
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
             app.manage(ProfileStore::new(config_dir.clone()));
+            app.manage(PasswordStore::new(config_dir.clone()));
             app.manage(ViewStore::new(config_dir));
             Ok(())
         })

@@ -14,8 +14,6 @@ pub enum AppError {
     NoPrimaryKey,
     #[error("Row not found, it may have been changed or deleted. Reload the table.")]
     RowNotFound,
-    #[error("Keychain error: {0}")]
-    Keychain(#[from] keyring::Error),
     #[error("{}", describe_postgres(.0, None))]
     Postgres(#[from] tokio_postgres::Error),
     /// A Postgres error from a query the user wrote, located in their own text.

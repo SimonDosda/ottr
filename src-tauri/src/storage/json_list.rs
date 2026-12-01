@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Write;
 use std::marker::PhantomData;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -8,7 +9,8 @@ use serde::Serialize;
 
 use crate::error::AppResult;
 
-/// A list of records kept in a JSON file, replaced atomically on every change.
+/// A list of records kept in a JSON file only the user can read, replaced atomically on every
+/// change.
 pub struct JsonList<T> {
     path: PathBuf,
     lock: Mutex<()>,
@@ -45,7 +47,11 @@ impl<T: Serialize + DeserializeOwned> JsonList<T> {
             fs::create_dir_all(dir)?;
         }
         let tmp = self.path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(items)?)?;
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options.open(&tmp)?.write_all(&serde_json::to_vec_pretty(items)?)?;
         fs::rename(&tmp, &self.path)?;
         Ok(())
     }

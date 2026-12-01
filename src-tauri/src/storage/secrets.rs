@@ -1,117 +1,80 @@
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
 use crate::error::AppResult;
+use crate::storage::json_list::JsonList;
 
-pub fn get_password(connection_id: &str) -> AppResult<Option<String>> {
-    backend::get(connection_id)
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedPassword {
+    connection_id: String,
+    password: String,
 }
 
-pub fn set_password(connection_id: &str, password: &str) -> AppResult<()> {
-    if password.is_empty() {
-        return delete_password(connection_id);
-    }
-    backend::set(connection_id, password)
-}
+/// Passwords in plain text, in a file only the user can read, like `~/.pgpass`.
+pub struct PasswordStore(JsonList<SavedPassword>);
 
-pub fn delete_password(connection_id: &str) -> AppResult<()> {
-    backend::delete(connection_id)
-}
-
-#[cfg(not(debug_assertions))]
-use keychain as backend;
-
-#[cfg(debug_assertions)]
-use dev_store as backend;
-
-#[cfg_attr(debug_assertions, allow(dead_code))]
-mod keychain {
-    use keyring::Entry;
-
-    use crate::error::AppResult;
-
-    #[cfg(not(test))]
-    const SERVICE: &str = "dev.ottr.app";
-    #[cfg(test)]
-    const SERVICE: &str = "dev.ottr.app.test";
-
-    pub fn get(connection_id: &str) -> AppResult<Option<String>> {
-        match Entry::new(SERVICE, connection_id)?.get_password() {
-            Ok(password) => Ok(Some(password)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
+impl PasswordStore {
+    pub fn new(config_dir: PathBuf) -> Self {
+        Self(JsonList::new(config_dir.join("passwords.json")))
     }
 
-    pub fn set(connection_id: &str, password: &str) -> AppResult<()> {
-        Ok(Entry::new(SERVICE, connection_id)?.set_password(password)?)
-    }
-
-    pub fn delete(connection_id: &str) -> AppResult<()> {
-        match Entry::new(SERVICE, connection_id)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.into()),
-        }
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        #[ignore = "uses the OS keychain"]
-        fn round_trips_through_the_os_keychain() {
-            let id = format!("round-trip-{}", std::process::id());
-
-            assert_eq!(get(&id).unwrap(), None);
-            set(&id, "first").unwrap();
-            assert_eq!(get(&id).unwrap().as_deref(), Some("first"));
-            set(&id, "sécond 🔑").unwrap();
-            assert_eq!(get(&id).unwrap().as_deref(), Some("sécond 🔑"));
-            delete(&id).unwrap();
-            assert_eq!(get(&id).unwrap(), None);
-            delete(&id).unwrap();
-        }
-    }
-}
-
-/// Dev builds keep passwords in plain text under `target/` so rebuilds never hit Keychain prompts.
-#[cfg(debug_assertions)]
-mod dev_store {
-    use std::path::PathBuf;
-    use std::sync::LazyLock;
-
-    use serde::{Deserialize, Serialize};
-
-    use crate::error::AppResult;
-    use crate::storage::json_list::JsonList;
-
-    #[derive(Serialize, Deserialize)]
-    struct Secret {
-        connection_id: String,
-        password: String,
-    }
-
-    static STORE: LazyLock<JsonList<Secret>> = LazyLock::new(|| {
-        JsonList::new(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/dev-secrets.json"))
-    });
-
-    pub fn get(connection_id: &str) -> AppResult<Option<String>> {
-        Ok(STORE
+    pub fn get(&self, connection_id: &str) -> AppResult<Option<String>> {
+        Ok(self
+            .0
             .list()?
             .into_iter()
             .find(|s| s.connection_id == connection_id)
             .map(|s| s.password))
     }
 
-    pub fn set(connection_id: &str, password: &str) -> AppResult<()> {
-        STORE.update(|secrets| {
-            secrets.retain(|s| s.connection_id != connection_id);
-            secrets.push(Secret {
-                connection_id: connection_id.to_owned(),
-                password: password.to_owned(),
-            });
+    /// An empty password removes the saved one.
+    pub fn set(&self, connection_id: &str, password: &str) -> AppResult<()> {
+        self.0.update(|saved| {
+            saved.retain(|s| s.connection_id != connection_id);
+            if !password.is_empty() {
+                saved.push(SavedPassword {
+                    connection_id: connection_id.to_owned(),
+                    password: password.to_owned(),
+                });
+            }
         })
     }
 
-    pub fn delete(connection_id: &str) -> AppResult<()> {
-        STORE.update(|secrets| secrets.retain(|s| s.connection_id != connection_id))
+    pub fn delete(&self, connection_id: &str) -> AppResult<()> {
+        self.set(connection_id, "")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saves_replaces_and_removes_passwords() {
+        let dir = std::env::temp_dir().join(format!("ottr-passwords-{}", std::process::id()));
+        let store = PasswordStore::new(dir.clone());
+
+        assert_eq!(store.get("a").unwrap(), None);
+        store.set("a", "first").unwrap();
+        store.set("b", "other").unwrap();
+        store.set("a", "sécond 🔑").unwrap();
+        assert_eq!(store.get("a").unwrap().as_deref(), Some("sécond 🔑"));
+        assert_eq!(store.get("b").unwrap().as_deref(), Some("other"));
+
+        store.set("a", "").unwrap();
+        assert_eq!(store.get("a").unwrap(), None);
+        store.delete("b").unwrap();
+        assert_eq!(store.get("b").unwrap(), None);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(dir.join("passwords.json")).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

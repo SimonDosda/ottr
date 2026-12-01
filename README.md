@@ -10,7 +10,7 @@ Connect, browse schemas, explore table data and edit values.
 
 ## Features
 
-- **Saved connections** with host, port, database, user and SSL mode. Passwords are stored in the system's credential store (macOS Keychain, Windows Credential Manager, or the Secret Service on Linux), never on disk in plain text.
+- **Saved connections** with host, port, database, user and SSL mode. Passwords are saved in a local file only your user account can read, like `~/.pgpass`.
 - **Test connection** before saving, showing the server version.
 - **Schema tree** listing tables, views, materialized views and foreign tables, grouped by schema.
 - **Table view** with 50 rows per page, values shown exactly as `psql` prints them, `NULL`s marked, and primary keys flagged.
@@ -29,7 +29,7 @@ curl -fsSL https://simondosda.github.io/ottr/install.sh | sh
 ```
 
 - **macOS**: installs `OTTR.app` in `/Applications` and opens it.
-- **Linux** (x86_64): installs the AppImage as `~/.local/bin/ottr` and adds OTTR to your applications menu. It needs FUSE 2; the script tells you how to install it if it is missing. Saved passwords need a Secret Service provider such as GNOME Keyring or KWallet.
+- **Linux** (x86_64): installs the AppImage as `~/.local/bin/ottr` and adds OTTR to your applications menu. It needs FUSE 2; the script tells you how to install it if it is missing.
 
 OTTR then updates itself: when a new version is out, it downloads it in the background and offers to restart.
 
@@ -42,7 +42,7 @@ Prerequisites:
 - Node.js and npm
 - Rust (install with [rustup](https://rustup.rs))
 - macOS: Xcode Command Line Tools, `xcode-select --install`
-- Windows and Linux: the [Tauri prerequisites](https://tauri.app/start/prerequisites/). On Linux, also `libdbus-1-dev` and `pkg-config` for the password store.
+- Windows and Linux: the [Tauri prerequisites](https://tauri.app/start/prerequisites/). On Linux, also `libdbus-1-dev` and `pkg-config`.
 
 Run the app in development mode:
 
@@ -95,7 +95,7 @@ src-tauri/src/               Rust backend
 ├── commands/                Thin Tauri command wrappers
 ├── storage/
 │   ├── profiles.rs          Connection profiles (JSON file)
-│   └── secrets.rs           Passwords (system credential store)
+│   └── secrets.rs           Passwords (local file)
 └── pg/
     ├── mod.rs               Connecting with tokio-postgres and native TLS
     ├── introspect.rs        Catalog queries: tables and columns
@@ -119,7 +119,7 @@ Follows the OTTR brand brief: Deep Navy `#1F2D55`, Clear Blue `#4385C5`, Soft Sk
 ## Development notes
 
 - **Type-safe commands.** Rust commands and their types are exported to `src/bindings.ts` by [tauri-specta](https://github.com/specta-rs/tauri-specta) each time a debug build starts. Commit the regenerated file along with the Rust change.
-- **Where data lives.** Connection profiles and saved views are stored in the app config folder: `~/Library/Application Support/dev.ottr.app` on macOS, `%APPDATA%\dev.ottr.app` on Windows and `~/.config/dev.ottr.app` on Linux. In release builds, passwords are credential-store items under the service `dev.ottr.app`, keyed by connection id. Debug builds keep them in plain text in `src-tauri/target/dev-secrets.json` so rebuilds never trigger Keychain prompts.
+- **Where data lives.** Connection profiles, saved views and passwords are stored in the app config folder: `~/Library/Application Support/dev.ottr.app` on macOS, `%APPDATA%\dev.ottr.app` on Windows and `~/.config/dev.ottr.app` on Linux. Passwords are in plain text in `passwords.json`, keyed by connection id. On macOS and Linux, OTTR's files can only be read by your user account.
 - **Values as text.** Table pages use Postgres' simple query protocol, so every value arrives in its text form and any type, including enums, arrays, JSON and custom types, displays without per-type decoding.
 - **SQL safety.** Identifiers are always quoted. Sort and filter columns are checked against the table's real columns. Filter and edited values are escaped like Postgres' `quote_literal` and sent as untyped literals, so Postgres parses them with the column's own type.
 
