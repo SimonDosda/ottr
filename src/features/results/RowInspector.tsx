@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { ResizablePanel } from "../layout/ResizablePanel";
 import { CellEditor } from "./CellEditor";
 import { CloseIcon, KeyIcon } from "./icons";
+import { isJsonColumn } from "./json";
+import { JsonView } from "./JsonView";
 import { CellValue, type GridColumn } from "./ResultGrid";
 
 type Props = {
@@ -72,7 +74,11 @@ export function RowInspector({ columns, row, rowNumber, onCellEdit, onClose }: P
                     onDoubleClick={editable ? () => setEditing(index) : undefined}
                     className={`-mx-1 rounded px-1 py-0.5 whitespace-pre-wrap ${editable ? "hover:bg-ink-800" : ""} ${foreignKeys.length > 0 ? "text-brand-400" : ""}`}
                   >
-                    <CellValue value={value} column={info} />
+                    {value !== null && isJsonColumn(info) ? (
+                      <JsonView text={value} />
+                    ) : (
+                      <CellValue value={value} column={info} />
+                    )}
                   </div>
                 )}
               </dd>

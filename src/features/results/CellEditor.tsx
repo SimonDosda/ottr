@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ColumnInfo } from "../../bindings";
 import { choicesFor, type Choice } from "./columnTypes";
+import { compactJson, isJsonColumn, jsonTokens, prettyJson } from "./json";
 
 type Props = {
   initial: string | null;
@@ -14,6 +15,7 @@ type Props = {
 type Editor =
   | { kind: "choice"; options: Choice[] }
   | { kind: "number"; step: "1" | "any" }
+  | { kind: "json" }
   | { kind: "text" };
 
 const integerTypes = new Set(["smallint", "integer", "bigint"]);
@@ -22,6 +24,7 @@ const decimalType = /^(real|double precision|numeric(\(.+\))?)$/;
 function editorFor(column: ColumnInfo): Editor {
   const options = choicesFor(column);
   if (options) return { kind: "choice", options };
+  if (isJsonColumn(column)) return { kind: "json" };
   if (integerTypes.has(column.dataType)) return { kind: "number", step: "1" };
   if (decimalType.test(column.dataType)) return { kind: "number", step: "any" };
   return { kind: "text" };
@@ -32,7 +35,9 @@ const fieldClass =
 
 export function CellEditor({ initial, column, onSave, onCancel, floating = true }: Props) {
   const editor = editorFor(column);
-  const [value, setValue] = useState(initial ?? "");
+  const [value, setValue] = useState(
+    initial !== null && editor.kind === "json" ? prettyJson(initial) : (initial ?? ""),
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -46,6 +51,13 @@ export function CellEditor({ initial, column, onSave, onCancel, floating = true 
   }, [onCancel]);
 
   const save = async (next: string | null) => {
+    if (next !== null && editor.kind === "json") {
+      if (!jsonTokens(next)) {
+        setError("This isn't valid JSON.");
+        return;
+      }
+      next = compactJson(next);
+    }
     setSaving(true);
     setError(null);
     try {
@@ -58,7 +70,8 @@ export function CellEditor({ initial, column, onSave, onCancel, floating = true 
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") onCancel();
-    if (e.key === "Enter" && !e.shiftKey) {
+    const submits = editor.kind === "json" ? e.metaKey || e.ctrlKey : !e.shiftKey;
+    if (e.key === "Enter" && submits) {
       e.preventDefault();
       if (value !== "" || editor.kind === "text") save(value);
     }
@@ -68,7 +81,9 @@ export function CellEditor({ initial, column, onSave, onCancel, floating = true 
     <div
       ref={ref}
       className={`flex flex-col gap-1.5 rounded border border-brand-500 bg-ink-900 p-1.5 font-sans ${
-        floating ? "absolute top-0 left-0 z-20 w-80 min-w-full shadow-xl" : "w-full"
+        floating
+          ? `absolute top-0 left-0 z-20 min-w-full shadow-xl ${editor.kind === "json" ? "w-[28rem]" : "w-80"}`
+          : "w-full"
       }`}
     >
       {editor.kind === "choice" ? (
@@ -102,7 +117,8 @@ export function CellEditor({ initial, column, onSave, onCancel, floating = true 
         />
       ) : (
         <textarea
-          className={`${fieldClass} min-h-16 resize-y`}
+          className={`${fieldClass} resize-y ${editor.kind === "json" ? "min-h-48 whitespace-pre" : "min-h-16"}`}
+          spellCheck={editor.kind !== "json"}
           value={value}
           placeholder={initial === null ? "NULL" : undefined}
           disabled={saving}
@@ -120,7 +136,11 @@ export function CellEditor({ initial, column, onSave, onCancel, floating = true 
       {editor.kind !== "choice" && (
         <div className="flex items-center gap-1.5">
           <span className="flex-1 text-[11px] text-ink-500">
-            {editor.kind === "text" ? "↵ save · ⇧↵ new line · esc cancel" : "↵ save · esc cancel"}
+            {editor.kind === "json"
+              ? "⌘↵ save · esc cancel"
+              : editor.kind === "text"
+                ? "↵ save · ⇧↵ new line · esc cancel"
+                : "↵ save · esc cancel"}
           </span>
           <button
             type="button"
