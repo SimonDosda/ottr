@@ -5,6 +5,7 @@ import { ConnectionForm } from "./features/connections/ConnectionForm";
 import { ConnectionList } from "./features/connections/ConnectionList";
 import { EmptyState } from "./features/layout/EmptyState";
 import { ResizableSidebar } from "./features/layout/ResizableSidebar";
+import { UpdateNotice } from "./features/layout/UpdateNotice";
 import { TableView } from "./features/table/TableView";
 import { useConnections } from "./stores/connections";
 import { useExplorer } from "./stores/explorer";
@@ -77,6 +78,7 @@ export default function App() {
           </EmptyState>
         )}
       </main>
+      <UpdateNotice />
     </div>
   );
 }
