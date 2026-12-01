@@ -23,6 +23,8 @@ const inputClass =
 export function ConnectionForm({ initial, isNew, onClose }: Props) {
   const { save, remove } = useConnections();
   const closeTree = useExplorer((s) => s.close);
+  const openTree = useExplorer((s) => s.open);
+  const isOpen = useExplorer((s) => profile.id in s.trees);
   const [profile, setProfile] = useState(initial);
   const [password, setPassword] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>(null);
@@ -57,6 +59,7 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
     run("Saving…", async () => {
       await save(profile, password);
       onClose();
+      if (isNew || isOpen) openTree(profile.id);
     });
 
   const handleDelete = () =>
