@@ -172,7 +172,7 @@
       list-style: none;
     }
 
-    .steps li {
+    .steps button {
       display: flex;
       align-items: center;
       gap: 8px;
@@ -180,13 +180,15 @@
       border: 1px solid var(--line);
       border-radius: 999px;
       background: var(--surface);
-      font-size: 14px;
-      font-weight: 500;
+      font: 500 14px "Geist", ui-sans-serif, system-ui, sans-serif;
       color: var(--muted);
+      cursor: pointer;
       transition: color 0.3s, border-color 0.3s, background 0.3s;
     }
 
-    .steps li span {
+    .steps button:hover { color: var(--text); border-color: color-mix(in srgb, var(--brand) 50%, var(--line)); }
+
+    .steps button span {
       display: grid;
       place-items: center;
       width: 22px;
@@ -197,8 +199,8 @@
       transition: background 0.3s, color 0.3s;
     }
 
-    .steps li.on { color: var(--text); border-color: var(--brand); }
-    .steps li.on span { background: var(--brand); color: #fff; }
+    .steps button.on { color: var(--text); border-color: var(--brand); }
+    .steps button.on span { background: var(--brand); color: #fff; }
 
     .caption {
       min-height: 3.2em;
@@ -237,6 +239,7 @@
 
     .stage { transition: opacity 0.4s; }
     .stage.fade { opacity: 0; }
+    .stage.instant * { transition: none !important; animation: none !important; }
 
     .app { display: grid; grid-template-columns: 180px 1fr; height: 345px; }
 
@@ -575,7 +578,7 @@
     @media (max-width: 640px) {
       .app { grid-template-columns: 1fr; height: 340px; }
       .side { display: none; }
-      .steps li { padding-right: 10px; font-size: 13px; }
+      .steps button { padding-right: 10px; font-size: 13px; }
       .caption { font-size: 15px; min-height: 4.8em; }
       nav .links a.hide-sm { display: none; }
       .value, .value.star { padding: 22px; }
@@ -618,10 +621,10 @@
 
       <div class="demo" id="demo">
         <ol class="steps">
-          <li data-caption="<b>Click a foreign key.</b> The customer joins the table, right next to it. Then filter on it like any other column."><span>1</span>Follow keys</li>
-          <li data-caption="<b>Double-click to fix a value.</b> No UPDATE to write, no IDs to copy."><span>2</span>Edit in place</li>
-          <li data-caption="<b>Save it under a name.</b> Filters, related columns and layout included. Next time, it's one click away."><span>3</span>Save the view</li>
-          <li data-caption="<b>Open a row.</b> JSON reads like JSON: indented and coloured, not one long line."><span>4</span>Read JSON</li>
+          <li><button type="button" data-caption="<b>Click a foreign key.</b> The customer joins the table, right next to it. Then filter on it like any other column."><span>1</span>Follow keys</button></li>
+          <li><button type="button" data-caption="<b>Double-click to fix a value.</b> No UPDATE to write, no IDs to copy."><span>2</span>Edit in place</button></li>
+          <li><button type="button" data-caption="<b>Save it under a name.</b> Filters, related columns and layout included. Next time, it's one click away."><span>3</span>Save the view</button></li>
+          <li><button type="button" data-caption="<b>Open a row.</b> JSON reads like JSON: indented and coloured, not one long line."><span>4</span>Read JSON</button></li>
         </ol>
         <p class="caption" id="caption">&nbsp;</p>
         <div class="window" aria-hidden="true">
@@ -831,13 +834,22 @@
       const stage = document.getElementById("stage");
       const cursor = document.getElementById("cursor");
       const caption = document.getElementById("caption");
-      const steps = [...demo.querySelectorAll(".steps li")];
+      const steps = [...demo.querySelectorAll(".steps button")];
       const start = document.getElementById("demo-start");
       const $ = (selector) => stage.querySelector(selector);
-      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, still ? 0 : ms));
+      const STOPPED = Symbol("stopped");
+      let run = 0;
+      let fast = false;
+
+      const wait = (ms) => {
+        const mine = run;
+        return new Promise((resolve, reject) =>
+          setTimeout(() => (mine === run ? resolve() : reject(STOPPED)), still || fast ? 0 : ms),
+        );
+      };
 
       const showStep = (index) => {
-        steps.forEach((li, i) => li.classList.toggle("on", still || i === index));
+        steps.forEach((button, i) => button.classList.toggle("on", i === index));
         caption.innerHTML = steps[index].dataset.caption;
       };
 
@@ -847,7 +859,7 @@
         const g = grid.getBoundingClientRect();
         const r = el.getBoundingClientRect();
         if (r.left >= g.left && r.right <= g.right) return;
-        grid.scrollBy({ left: r.left - g.left - 24, behavior: still ? "auto" : "smooth" });
+        grid.scrollBy({ left: r.left - g.left - 24, behavior: still || fast ? "auto" : "smooth" });
         await wait(450);
       };
 
@@ -860,6 +872,7 @@
       };
 
       const click = async () => {
+        if (fast) return;
         cursor.classList.remove("click");
         void cursor.offsetWidth;
         cursor.classList.add("click");
@@ -946,29 +959,48 @@
         await wait(4200);
       };
 
-      const play = async () => {
-        for (;;) {
-          stage.replaceChildren(start.content.cloneNode(true));
-          cursor.style.transform = `translate(${win.clientWidth * 0.62}px, ${win.clientHeight - 40}px)`;
-          stage.classList.remove("fade");
-          await wait(700);
-          await followKeys();
-          await editInPlace();
-          await saveView();
-          await readJson();
-          if (still) return;
-          stage.classList.add("fade");
-          await wait(500);
+      const scenes = [followKeys, editInPlace, saveView, readJson];
+
+      const reset = () => {
+        stage.replaceChildren(start.content.cloneNode(true));
+        stage.classList.remove("fade");
+        cursor.style.transform = `translate(${win.clientWidth * 0.62}px, ${win.clientHeight - 40}px)`;
+      };
+
+      const play = async (from) => {
+        run++;
+        try {
+          for (let first = from; ; first = 0) {
+            reset();
+            fast = true;
+            stage.classList.add("instant");
+            for (const scene of scenes.slice(0, first)) await scene();
+            fast = false;
+            stage.classList.remove("instant");
+
+            if (still) {
+              await scenes[first]();
+              return;
+            }
+            await wait(first ? 300 : 700);
+            for (const scene of scenes.slice(first)) await scene();
+            stage.classList.add("fade");
+            await wait(500);
+          }
+        } catch (error) {
+          if (error !== STOPPED) throw error;
         }
       };
 
-      stage.replaceChildren(start.content.cloneNode(true));
+      steps.forEach((button, i) => button.addEventListener("click", () => play(i)));
+
+      reset();
       showStep(0);
 
       new IntersectionObserver((entries, observer) => {
         if (!entries[0].isIntersecting) return;
         observer.disconnect();
-        play();
+        if (run === 0) play(still ? scenes.length - 1 : 0);
       }, { threshold: 0.3 }).observe(win);
     })();
   </script>
