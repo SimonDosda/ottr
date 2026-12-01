@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 export function KeyIcon() {
   return (
     <svg viewBox="0 0 16 16" className="size-3.5 shrink-0 text-key" fill="none" stroke="currentColor" strokeWidth="1.6">
@@ -66,3 +68,70 @@ export function EyeOffIcon() {
     </svg>
   );
 }
+
+function StrokeIcon({ className = "size-3.5", children }: { className?: string; children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={`shrink-0 ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const TableIcon = ({ className }: { className?: string }) => (
+  <StrokeIcon className={className}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M3 10h18M9 10v10" />
+  </StrokeIcon>
+);
+
+export const StarIcon = ({ className }: { className?: string }) => (
+  <StrokeIcon className={className}>
+    <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />
+  </StrokeIcon>
+);
+
+export const CodeIcon = () => (
+  <StrokeIcon>
+    <path d="m8 7-5 5 5 5M16 7l5 5-5 5" />
+  </StrokeIcon>
+);
+
+export const ReloadIcon = () => (
+  <StrokeIcon>
+    <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+  </StrokeIcon>
+);
+
+export const SearchIcon = () => (
+  <StrokeIcon>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" />
+  </StrokeIcon>
+);
+
+export const PlusIcon = () => (
+  <StrokeIcon>
+    <path d="M12 5v14M5 12h14" />
+  </StrokeIcon>
+);
+
+export const CloseIcon = ({ className = "size-2.5" }: { className?: string }) => (
+  <StrokeIcon className={className}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </StrokeIcon>
+);
+
+export const ArrowDownIcon = ({ className }: { className?: string }) => (
+  <StrokeIcon className={className}>
+    <path d="M12 4v16m0 0-5-5m5 5 5-5" />
+  </StrokeIcon>
+);

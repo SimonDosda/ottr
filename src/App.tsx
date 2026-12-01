@@ -4,7 +4,7 @@ import type { ConnectionProfile_Serialize } from "./bindings";
 import { ConnectionForm } from "./features/connections/ConnectionForm";
 import { ConnectionList } from "./features/connections/ConnectionList";
 import { EmptyState } from "./features/layout/EmptyState";
-import { ResizableSidebar } from "./features/layout/ResizableSidebar";
+import { ResizablePanel } from "./features/layout/ResizablePanel";
 import { UpdateNotice } from "./features/layout/UpdateNotice";
 import { TableView } from "./features/table/TableView";
 import { useConnections } from "./stores/connections";
@@ -36,7 +36,14 @@ export default function App() {
 
   return (
     <div className="flex h-full">
-      <ResizableSidebar>
+      <ResizablePanel
+        side="left"
+        storageKey="sidebarWidth"
+        defaultWidth={256}
+        minWidth={180}
+        maxWidth={600}
+        className="border-r border-ink-800 bg-ink-900/50"
+      >
         <ConnectionList
           profiles={profiles}
           editingId={editing?.profile.id ?? null}
@@ -44,7 +51,7 @@ export default function App() {
           onNew={() => setEditing({ profile: newProfile(), isNew: true })}
           onSelectTable={() => setEditing(null)}
         />
-      </ResizableSidebar>
+      </ResizablePanel>
 
       <main className="flex min-w-0 flex-1 overflow-y-auto">
         {editing ? (

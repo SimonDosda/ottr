@@ -23,7 +23,7 @@ export function HiddenColumnsPopover({ hidden, label, onShow, onShowAll, onClose
   return (
     <div
       ref={ref}
-      className="absolute top-full left-0 z-20 mt-1 flex w-56 flex-col rounded border border-ink-700 bg-ink-900 p-1 font-sans text-xs shadow-xl"
+      className="absolute top-full right-0 z-20 mt-1 flex w-56 flex-col rounded border border-ink-700 bg-ink-900 p-1 font-sans text-xs shadow-xl"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
     >
       <ul className="max-h-64 overflow-y-auto">

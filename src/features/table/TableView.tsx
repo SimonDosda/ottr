@@ -1,17 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   commands,
   type ColumnRef,
   type ColumnWidth,
   type Filter,
+  type FilterOperator,
   type SavedView,
   type Sort,
   type TableColumn,
   type TablePage,
 } from "../../bindings";
+import { useConnections } from "../../stores/connections";
 import { useExplorer, type SelectedTable } from "../../stores/explorer";
 import { OtterLoader } from "../layout/OtterLoader";
+import { ArrowDownIcon, CloseIcon, CodeIcon, FunnelIcon, ReloadIcon } from "../results/icons";
 import { isColumn, ResultGrid, type GridColumn } from "../results/ResultGrid";
+import { RowInspector } from "../results/RowInspector";
 import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
 import { SqlPanel } from "./SqlPanel";
@@ -29,6 +33,24 @@ const PAGE_SIZE = 50;
 
 /** How long typing in a filter waits before the query runs. */
 const LIVE_DELAY = 400;
+
+const operatorLabel: Record<FilterOperator, string> = {
+  equals: "=",
+  notEquals: "≠",
+  lessThan: "<",
+  lessOrEqual: "≤",
+  greaterThan: ">",
+  greaterOrEqual: "≥",
+  contains: "contains",
+  isNull: "is null",
+  isNotNull: "is not null",
+};
+
+function filterLabel(filter: Filter) {
+  const operator = operatorLabel[filter.operator];
+  const hasValue = filter.operator !== "isNull" && filter.operator !== "isNotNull";
+  return hasValue ? `${filter.column} ${operator} ${filter.value}` : `${filter.column} ${operator}`;
+}
 
 type Load =
   | { status: "loading"; page: TablePage | null }
@@ -151,6 +173,12 @@ export function TableView({ table }: { table: SelectedTable }) {
   const [editError, setEditError] = useState<string | null>(null);
   /** The SQL the shown page was read with, which its columns match. */
   const [pageSql, setPageSql] = useState<string | null>(null);
+  const [selectedRow, setSelectedRow] = useState<number | null>(null);
+  const connectionName = useConnections(
+    (s) => s.profiles.find((p) => p.id === table.connectionId)?.name,
+  );
+
+  useEffect(() => setSelectedRow(null), [sql, offset, reloadKey]);
 
   useEffect(() => {
     if (!columnCache) void loadColumns(table.connectionId);
@@ -313,11 +341,15 @@ export function TableView({ table }: { table: SelectedTable }) {
   const targets = page && pageSql ? editTargets(pageSql, names, page.origins) : [];
 
   /** Cells are edited in the table they come from, when its key is shown. */
-  const visibleColumns = columns.map((c) => ({
-    ...c,
-    width: widths.find((w) => isColumn(w, c))?.width,
-    rowKey: targets[c.index]?.key,
-  }));
+  const visibleColumns = columns.map((c) => {
+    const origin = page?.origins[c.index];
+    return {
+      ...c,
+      width: widths.find((w) => isColumn(w, c))?.width,
+      rowKey: targets[c.index]?.key,
+      joined: !!origin && (origin.schema !== table.schema || origin.table !== table.name),
+    };
+  });
 
   /** Columns are moved in the SELECT list. */
   const changeOrder = (column: GridColumn, target: GridColumn, before: boolean) => {
@@ -390,91 +422,39 @@ export function TableView({ table }: { table: SelectedTable }) {
     );
   };
 
+  const inspected = selectedRow !== null ? page?.rows[selectedRow] : undefined;
+
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="relative flex items-center gap-3 border-b border-ink-800 px-4 py-2">
+      <header className="relative flex items-center gap-2 px-5 pt-4 pb-3">
         {load.status === "loading" && (
-          <div className="pointer-events-none absolute inset-x-0 -bottom-px h-0.5 overflow-hidden">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden">
             <div className="h-full w-1/3 animate-loading-bar bg-brand-500" />
           </div>
         )}
-        <h1
-          className="truncate font-medium text-ink-100"
-          title={table.view && `${table.schema}.${table.name}`}
-        >
-          {table.view ? (
-            table.view.name
-          ) : (
-            <>
-              <span className="text-ink-500">{table.schema}.</span>
-              {table.name}
-            </>
-          )}
-        </h1>
-        {sort && (
-          <button
-            onClick={() => sortBy(null)}
-            title="Clear sort"
-            className="shrink-0 rounded bg-ink-800 px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-700"
-          >
-            Sorted by {sort.column} {sort.descending ? "↓" : "↑"} ×
-          </button>
-        )}
-        {filters.length > 0 && (
-          <button
-            onClick={() => filterBy([])}
-            title={filters.map((f) => f.column).join(", ")}
-            className="shrink-0 rounded bg-brand-950 px-2 py-0.5 text-xs text-brand-300 hover:bg-brand-900"
-          >
-            {filters.length === 1 ? "1 filter" : `${filters.length} filters`} ×
-          </button>
-        )}
-        {removed.length > 0 && (
-          <div className="relative shrink-0" onMouseDown={(e) => e.stopPropagation()}>
-            <button
-              onClick={() => setShowingHidden((open) => !open)}
-              className="rounded bg-ink-800 px-2 py-0.5 text-xs text-ink-300 hover:bg-ink-700"
-            >
-              {removed.length === 1 ? "1 hidden column" : `${removed.length} hidden columns`} ▾
-            </button>
-            {showingHidden && (
-              <HiddenColumnsPopover
-                hidden={removed.map((r) => r.ref)}
-                label={(column) => column.column}
-                onShow={showColumn}
-                onShowAll={showAllColumns}
-                onClose={() => setShowingHidden(false)}
-              />
-            )}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-xs text-ink-400">
+            {connectionName} / {table.schema}
+            {table.view && ` / ${table.name}`}
           </div>
-        )}
-        <div className="flex-1" />
-        {page && (
-          <span className="text-xs text-ink-400 tabular-nums">
-            {rowCount === 0 ? "No rows" : `Rows ${offset + 1}–${offset + rowCount}`}
-          </span>
-        )}
-        <ToolbarButton
-          onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
-          disabled={offset === 0 || load.status === "loading"}
-        >
-          ‹ Prev
+          <h1 className="truncate text-xl font-semibold tracking-tight text-ink-50">
+            {table.view ? table.view.name : table.name}
+          </h1>
+        </div>
+        <ToolbarButton onClick={() => setShowingSql((open) => !open)} active={showingSql}>
+          <CodeIcon />
+          SQL
         </ToolbarButton>
         <ToolbarButton
-          onClick={() => setOffset((o) => o + PAGE_SIZE)}
-          disabled={!page?.hasMore || load.status === "loading"}
+          title="Reload"
+          onClick={() => setReloadKey((k) => k + 1)}
+          disabled={load.status === "loading"}
         >
-          Next ›
-        </ToolbarButton>
-        <ToolbarButton onClick={() => setReloadKey((k) => k + 1)} disabled={load.status === "loading"}>
-          ↻
-        </ToolbarButton>
-        <ToolbarButton onClick={() => setShowingSql((open) => !open)}>
-          {showingSql ? "Hide SQL" : "SQL"}
+          <ReloadIcon />
         </ToolbarButton>
         <div className="relative" onMouseDown={(e) => e.stopPropagation()}>
-          <ToolbarButton onClick={() => setSavingView((open) => !open)}>
-            {table.view ? "Save view…" : "Save as view…"}
+          <ToolbarButton onClick={() => setSavingView((open) => !open)} primary>
+            {table.view ? "Save view" : "Save as view"}
           </ToolbarButton>
           {savingView && (
             <SaveViewPopover
@@ -486,49 +466,134 @@ export function TableView({ table }: { table: SelectedTable }) {
         </div>
       </header>
 
+      {(filters.length > 0 || sort || removed.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2 px-5 pb-3">
+          {filters.map((filter) => (
+            <Chip
+              key={filter.column}
+              icon={<FunnelIcon active />}
+              removeTitle="Remove filter"
+              onRemove={() => filterBy(filters.filter((f) => f !== filter))}
+            >
+              {filterLabel(filter)}
+            </Chip>
+          ))}
+          {sort && (
+            <Chip
+              icon={<ArrowDownIcon className={`size-3 text-brand-400 ${sort.descending ? "" : "rotate-180"}`} />}
+              removeTitle="Clear sort"
+              onRemove={() => sortBy(null)}
+            >
+              {sort.column}
+            </Chip>
+          )}
+          <div className="flex-1" />
+          {removed.length > 0 && (
+            <div className="relative" onMouseDown={(e) => e.stopPropagation()}>
+              <button
+                onClick={() => setShowingHidden((open) => !open)}
+                className="flex h-7 items-center rounded-full border border-ink-800 px-3 text-xs text-ink-400 hover:bg-ink-800 hover:text-ink-100"
+              >
+                {removed.length === 1 ? "1 hidden column" : `${removed.length} hidden columns`}
+              </button>
+              {showingHidden && (
+                <HiddenColumnsPopover
+                  hidden={removed.map((r) => r.ref)}
+                  label={(column) => column.column}
+                  onShow={showColumn}
+                  onShowAll={showAllColumns}
+                  onClose={() => setShowingHidden(false)}
+                />
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {showingSql && sql !== null && (
         <SqlPanel connectionId={table.connectionId} sql={sql} onRun={runSql} onReset={resetSql} />
       )}
 
       {editError && (
-        <p className="mx-4 mt-3 rounded bg-danger-950 px-3 py-2 text-xs text-danger-300">
+        <p className="mx-5 mb-3 rounded bg-danger-950 px-3 py-2 text-xs text-danger-300">
           Could not edit the SQL: {editError}
         </p>
       )}
 
       {load.status === "error" && (
-        <p className="mx-4 mt-3 rounded bg-danger-950 px-3 py-2 text-xs whitespace-pre-wrap text-danger-300">
+        <p className="mx-5 mb-3 rounded bg-danger-950 px-3 py-2 text-xs whitespace-pre-wrap text-danger-300">
           {load.error}
         </p>
       )}
 
-      <div
-        className={`flex-1 overflow-auto transition-opacity ${load.status === "loading" && page ? "opacity-60 delay-200" : ""}`}
-      >
-        {load.status === "loading" && !page && (
-          <div className="flex h-full animate-[loading-bar-in_150ms_200ms_both] flex-col items-center justify-center gap-2 text-xs text-ink-400">
-            <OtterLoader className="size-32" />
-            Running query…
-          </div>
-        )}
-        {visibleColumns.length > 0 && (
-          <ResultGrid
+      <div className="mx-5 flex min-h-0 flex-1 overflow-hidden rounded-lg border border-ink-800 bg-ink-900/40">
+        <div
+          className={`min-w-0 flex-1 overflow-auto transition-opacity ${load.status === "loading" && page ? "opacity-60 delay-200" : ""}`}
+        >
+          {load.status === "loading" && !page && (
+            <div className="flex h-full animate-[loading-bar-in_150ms_200ms_both] flex-col items-center justify-center gap-2 text-xs text-ink-400">
+              <OtterLoader className="size-32" />
+              Running query…
+            </div>
+          )}
+          {visibleColumns.length > 0 && (
+            <ResultGrid
+              columns={visibleColumns}
+              rows={page?.rows ?? []}
+              firstRowNumber={offset + 1}
+              sort={sort}
+              onSortChange={sortBy}
+              filters={filters}
+              onFiltersChange={filterBy}
+              onCellEdit={load.status === "ready" ? editSqlCell : undefined}
+              expanded={joined}
+              onToggleExpand={toggleJoin}
+              onHideColumn={hideColumn}
+              onMoveColumn={changeOrder}
+              onResizeColumn={resizeColumn}
+              selectedRow={selectedRow}
+              onSelectRow={setSelectedRow}
+            />
+          )}
+        </div>
+        {inspected && selectedRow !== null && (
+          <RowInspector
             columns={visibleColumns}
-            rows={page?.rows ?? []}
-            firstRowNumber={offset + 1}
-            sort={sort}
-            onSortChange={sortBy}
-            filters={filters}
-            onFiltersChange={filterBy}
-            onCellEdit={load.status === "ready" ? editSqlCell : undefined}
-            expanded={joined}
-            onToggleExpand={toggleJoin}
-            onHideColumn={hideColumn}
-            onMoveColumn={changeOrder}
-            onResizeColumn={resizeColumn}
+            row={inspected}
+            rowNumber={offset + selectedRow + 1}
+            onCellEdit={
+              load.status === "ready"
+                ? (column, value) => editSqlCell(selectedRow, column, value)
+                : undefined
+            }
+            onClose={() => setSelectedRow(null)}
           />
         )}
       </div>
+
+      <footer className="flex items-center gap-3 px-5 py-3 text-xs text-ink-400">
+        {page && (
+          <span className="tabular-nums">
+            {rowCount === 0 ? "No rows" : `Rows ${offset + 1}–${offset + rowCount}`}
+          </span>
+        )}
+        {page && rowCount > 0 && (
+          <span className="text-ink-500">· Click a row to inspect it, double-click a cell to edit it</span>
+        )}
+        <div className="flex-1" />
+        <ToolbarButton
+          onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
+          disabled={offset === 0 || load.status === "loading"}
+        >
+          ‹ Previous
+        </ToolbarButton>
+        <ToolbarButton
+          onClick={() => setOffset((o) => o + PAGE_SIZE)}
+          disabled={!page?.hasMore || load.status === "loading"}
+        >
+          Next ›
+        </ToolbarButton>
+      </footer>
     </div>
   );
 }
@@ -536,19 +601,57 @@ export function TableView({ table }: { table: SelectedTable }) {
 function ToolbarButton({
   onClick,
   disabled,
+  title,
+  active,
+  primary,
   children,
 }: {
   onClick: () => void;
   disabled?: boolean;
-  children: string;
+  title?: string;
+  active?: boolean;
+  primary?: boolean;
+  children: ReactNode;
 }) {
+  const look = primary
+    ? "border-brand-600 bg-brand-600 text-white hover:bg-brand-500"
+    : active
+      ? "border-brand-700 bg-brand-950 text-brand-300"
+      : "border-ink-800 bg-ink-900 text-ink-200 hover:bg-ink-800";
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className="rounded border border-ink-700 px-2 py-0.5 text-xs hover:bg-ink-800 disabled:opacity-40"
+      title={title}
+      className={`flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium disabled:opacity-40 ${look}`}
     >
       {children}
     </button>
+  );
+}
+
+function Chip({
+  icon,
+  removeTitle,
+  onRemove,
+  children,
+}: {
+  icon: ReactNode;
+  removeTitle: string;
+  onRemove: () => void;
+  children: string;
+}) {
+  return (
+    <span className="flex h-7 items-center gap-1.5 rounded-full border border-ink-800 bg-ink-900 pr-1 pl-2.5 font-mono text-xs text-ink-200">
+      {icon}
+      {children}
+      <button
+        title={removeTitle}
+        onClick={onRemove}
+        className="flex size-5 items-center justify-center rounded-full text-ink-500 hover:bg-ink-800 hover:text-ink-100"
+      >
+        <CloseIcon />
+      </button>
+    </span>
   );
 }

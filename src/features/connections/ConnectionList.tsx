@@ -1,7 +1,8 @@
+import { useEffect, useRef, useState } from "react";
 import type { ConnectionProfile_Serialize } from "../../bindings";
-import { useExplorer } from "../../stores/explorer";
+import { useExplorer, type Tree } from "../../stores/explorer";
+import { PlusIcon, SearchIcon } from "../results/icons";
 import { Chevron, SchemaTree } from "../schema/SchemaTree";
-import { ViewList } from "../views/ViewList";
 import { PostgresIcon } from "./connectionColors";
 
 type Props = {
@@ -12,48 +13,65 @@ type Props = {
   onSelectTable: () => void;
 };
 
+const statusDot: Record<Tree["status"], string> = {
+  connecting: "animate-pulse bg-ink-500",
+  ready: "bg-success-300",
+  error: "bg-danger-400",
+};
+
 export function ConnectionList({ profiles, editingId, onEdit, onNew, onSelectTable }: Props) {
   const { trees, open, close, refresh } = useExplorer();
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const focusSearch = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", focusSearch);
+    return () => document.removeEventListener("keydown", focusSearch);
+  }, []);
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between px-3 py-2">
-        <span className="text-xs font-semibold tracking-wide text-ink-400 uppercase">
-          Connections
-        </span>
-        <button
-          onClick={onNew}
-          className="rounded px-2 py-0.5 text-ink-400 hover:bg-ink-800 hover:text-ink-100"
-          title="New connection"
-        >
-          +
-        </button>
-      </div>
+    <div className="flex h-full flex-col gap-3 px-2 py-3">
+      <label className="flex h-8 items-center gap-2 rounded-lg border border-ink-800 bg-ink-950 px-2.5 text-ink-500 focus-within:border-brand-500">
+        <SearchIcon />
+        <input
+          ref={searchRef}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+          placeholder="Find a table"
+          className="min-w-0 flex-1 bg-transparent text-ink-100 outline-none placeholder:text-ink-500"
+        />
+        <kbd className="font-mono text-[11px] text-ink-600">⌘K</kbd>
+      </label>
 
       {profiles.length === 0 ? (
-        <p className="px-3 py-2 text-ink-500">No connections yet.</p>
+        <p className="px-2 text-ink-500">No connections yet.</p>
       ) : (
-        <ul className="flex-1 overflow-y-auto px-1 pb-2">
+        <ul className="-mx-2 flex-1 space-y-1 overflow-y-auto px-2">
           {profiles.map((profile) => {
             const tree = trees[profile.id];
             return (
               <li key={profile.id}>
                 <div
-                  className={`group flex items-center rounded hover:bg-ink-800 ${
+                  className={`group flex items-center rounded-lg hover:bg-ink-800 ${
                     profile.id === editingId ? "bg-ink-800" : ""
                   }`}
                 >
                   <button
                     onClick={() => (tree ? close(profile.id) : open(profile.id))}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-1.5 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-left"
                     title={`${profile.user}@${profile.host}:${profile.port}/${profile.database}`}
                   >
                     <Chevron open={!!tree} />
                     <PostgresIcon color={profile.color} />
-                    <span className="truncate text-ink-100">{profile.name}</span>
-                    {tree?.status === "connecting" && (
-                      <span className="text-xs text-ink-500">…</span>
-                    )}
+                    <span className="truncate font-medium text-ink-100">{profile.name}</span>
+                    {tree && <span className={`size-1.5 shrink-0 rounded-full ${statusDot[tree.status]}`} />}
                   </button>
                   {tree?.status === "ready" && (
                     <IconButton title="Refresh" onClick={() => refresh(profile.id)}>
@@ -66,15 +84,14 @@ export function ConnectionList({ profiles, editingId, onEdit, onNew, onSelectTab
                 </div>
 
                 {tree?.status === "error" && (
-                  <p className="py-1 pr-2 pl-5 text-xs break-words whitespace-pre-wrap text-danger-400">{tree.error}</p>
-                )}
-                {tree?.status === "ready" && tree.views.length > 0 && (
-                  <ViewList views={tree.views} onSelect={onSelectTable} />
+                  <p className="py-1 pr-2 pl-7 text-xs break-words whitespace-pre-wrap text-danger-400">{tree.error}</p>
                 )}
                 {tree?.status === "ready" && (
                   <SchemaTree
                     connectionId={profile.id}
                     tables={tree.tables}
+                    views={tree.views}
+                    query={query}
                     onSelect={onSelectTable}
                   />
                 )}
@@ -83,6 +100,14 @@ export function ConnectionList({ profiles, editingId, onEdit, onNew, onSelectTab
           })}
         </ul>
       )}
+
+      <button
+        onClick={onNew}
+        className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-ink-400 hover:bg-ink-800 hover:text-ink-100"
+      >
+        <PlusIcon />
+        New connection
+      </button>
     </div>
   );
 }

@@ -7,6 +7,8 @@ type Props = {
   column: ColumnInfo;
   onSave: (value: string | null) => Promise<void>;
   onCancel: () => void;
+  /** Floats over the cell it edits, instead of taking its place in the layout. */
+  floating?: boolean;
 };
 
 type Editor =
@@ -28,7 +30,7 @@ function editorFor(column: ColumnInfo): Editor {
 const fieldClass =
   "w-full rounded bg-ink-950 px-1.5 py-1 font-mono text-xs text-ink-100 outline-none";
 
-export function CellEditor({ initial, column, onSave, onCancel }: Props) {
+export function CellEditor({ initial, column, onSave, onCancel, floating = true }: Props) {
   const editor = editorFor(column);
   const [value, setValue] = useState(initial ?? "");
   const [saving, setSaving] = useState(false);
@@ -65,7 +67,9 @@ export function CellEditor({ initial, column, onSave, onCancel }: Props) {
   return (
     <div
       ref={ref}
-      className="absolute top-0 left-0 z-20 flex w-80 min-w-full flex-col gap-1.5 rounded border border-brand-500 bg-ink-900 p-1.5 font-sans shadow-xl"
+      className={`flex flex-col gap-1.5 rounded border border-brand-500 bg-ink-900 p-1.5 font-sans ${
+        floating ? "absolute top-0 left-0 z-20 w-80 min-w-full shadow-xl" : "w-full"
+      }`}
     >
       {editor.kind === "choice" ? (
         <select

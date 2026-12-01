@@ -16,6 +16,8 @@ export type GridColumn = {
   rowKey?: { column: string; index: number }[];
   /** In pixels. Missing when the column sizes to its content. */
   width?: number;
+  /** Comes from a table joined in, not the one the grid is opened on. */
+  joined?: boolean;
 };
 
 export function startsWith(path: string[], prefix: string[]) {
@@ -46,6 +48,8 @@ type Props = {
   onMoveColumn?: (column: GridColumn, target: GridColumn, before: boolean) => void;
   /** `null` goes back to sizing the column to its content. */
   onResizeColumn?: (column: GridColumn, width: number | null) => void;
+  selectedRow?: number | null;
+  onSelectRow?: (rowIndex: number) => void;
 };
 
 type CellPosition = { row: number; column: number };
@@ -117,6 +121,8 @@ export function ResultGrid({
   onHideColumn,
   onMoveColumn,
   onResizeColumn,
+  selectedRow = null,
+  onSelectRow,
 }: Props) {
   const [openFilter, setOpenFilter] = useState<number | null>(null);
   const [editing, setEditing] = useState<CellPosition | null>(null);
@@ -230,7 +236,7 @@ export function ResultGrid({
       <table className="border-separate border-spacing-0 font-mono text-xs">
         <thead className="sticky top-0 z-10 bg-ink-900">
           <tr>
-            <th className="border-r border-b border-ink-800 px-2 py-1" />
+            <th className="border-b border-ink-800 px-2 py-2" />
             {columns.map((gridColumn) => {
               const { info: column, index, path, foreignKeys } = gridColumn;
               const filter = filters.find((f) => isColumn(f, gridColumn));
@@ -242,7 +248,7 @@ export function ResultGrid({
                   data-column={index}
                   style={widthStyle(gridColumn)}
                   onMouseDown={(e) => startMove(e, gridColumn)}
-                  className={`relative border-r border-b border-ink-800 py-1 pr-1 pl-2 text-left font-normal whitespace-nowrap ${onMoveColumn ? "cursor-grab" : ""} ${drag?.from === index ? "opacity-50" : ""}`}
+                  className={`relative border-b border-ink-800 py-2 pr-1 pl-3 text-left font-normal whitespace-nowrap ${gridColumn.joined ? "bg-brand-950 shadow-[inset_0_2px_0_var(--color-brand-600)]" : ""} ${onMoveColumn ? "cursor-grab" : ""} ${drag?.from === index ? "opacity-50" : ""}`}
                 >
                   <div className="flex items-center gap-3">
                     <div className="min-w-0 flex-1 overflow-hidden">
@@ -295,7 +301,7 @@ export function ResultGrid({
                       title="Drag to resize, double-click to fit"
                       onMouseDown={(e) => startResize(e, gridColumn)}
                       onDoubleClick={() => onResizeColumn(gridColumn, null)}
-                      className="absolute top-0 right-0 z-10 h-full w-1.5 cursor-col-resize hover:bg-brand-500/40"
+                      className="absolute top-0 right-0 z-10 h-full w-1.5 cursor-col-resize border-r border-ink-800/60 hover:bg-brand-500/40"
                     />
                   )}
                   {openFilter === index && (
@@ -314,8 +320,12 @@ export function ResultGrid({
         </thead>
         <tbody>
           {rows.map((row, i) => (
-            <tr key={i} className="hover:bg-ink-900">
-              <td className="border-r border-b border-ink-800/60 px-2 py-1 text-right text-ink-600 select-none">
+            <tr
+              key={i}
+              onClick={onSelectRow && (() => onSelectRow(i))}
+              className={i === selectedRow ? "bg-brand-900/60" : "hover:bg-ink-900"}
+            >
+              <td className="border-b border-ink-800/60 px-2 py-2 text-right text-ink-600 select-none">
                 {firstRowNumber + i}
               </td>
               {columns.map((column) => {
@@ -326,7 +336,7 @@ export function ResultGrid({
                   <td
                     key={j}
                     style={widthStyle(column)}
-                    className="relative border-r border-b border-ink-800/60 px-2 py-1"
+                    className="relative border-b border-ink-800/60 px-3 py-1.5"
                   >
                     <CellEditor
                       initial={value}
@@ -341,13 +351,9 @@ export function ResultGrid({
                     title={value === null ? undefined : displayValue(value, info)}
                     style={widthStyle(column)}
                     onDoubleClick={editable ? () => setEditing({ row: i, column: j }) : undefined}
-                    className={`max-w-xs truncate border-r border-b border-ink-800/60 px-2 py-1 whitespace-nowrap`}
+                    className={`max-w-xs truncate border-b border-ink-800/60 px-3 py-2 whitespace-nowrap ${column.joined && i !== selectedRow ? "bg-brand-950/50" : ""} ${column.foreignKeys.length > 0 ? "text-brand-400" : ""}`}
                   >
-                    {value === null ? (
-                      <span className="text-ink-600 italic">NULL</span>
-                    ) : (
-                      displayValue(value, info)
-                    )}
+                    <CellValue value={value} column={info} />
                   </td>
                 );
               })}
@@ -379,4 +385,15 @@ function HeaderButton({
       {children}
     </button>
   );
+}
+
+export function CellValue({ value, column }: { value: string | null; column: ColumnInfo }) {
+  if (value === null) return <span className="text-ink-600 italic">NULL</span>;
+  if (column.enumValues)
+    return (
+      <span className="rounded-full bg-brand-950 px-2 py-0.5 font-sans text-[11px] font-medium text-brand-300">
+        {value}
+      </span>
+    );
+  return displayValue(value, column);
 }
