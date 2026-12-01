@@ -33,7 +33,13 @@ pub async fn connect(profile: &ConnectionProfile, password: Option<&str>) -> App
         config.password(password);
     }
 
-    let tls = MakeTlsConnector::new(TlsConnector::new()?);
+    // Like libpq, prefer and require encrypt without verifying the server certificate.
+    let tls = MakeTlsConnector::new(
+        TlsConnector::builder()
+            .danger_accept_invalid_certs(true)
+            .danger_accept_invalid_hostnames(true)
+            .build()?,
+    );
     let (client, connection) = config.connect(tls).await?;
     tauri::async_runtime::spawn(connection);
     Ok(client)
