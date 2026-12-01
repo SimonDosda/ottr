@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OTTR · Databases. Made delightful.</title>
-  <meta name="description" content="A modern, free PostgreSQL client for macOS, Windows and Linux.">
+  <meta name="description" content="The free Postgres client that joins your tables for you. Click a foreign key and the related data appears right in the row, ready to filter, edit and save.">
   <meta property="og:title" content="OTTR · Databases. Made delightful.">
-  <meta property="og:description" content="A modern, free PostgreSQL client for macOS, Windows and Linux.">
+  <meta property="og:description" content="The free Postgres client that joins your tables for you. Click a foreign key and the related data appears right in the row, ready to filter, edit and save.">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,6 +24,7 @@
       --brand-strong: light-dark(#2f6ca8, #8ccbfa);
       --sky: #8ccbfa;
       --peach: light-dark(#d9884a, #f6b783);
+      --success: light-dark(#2f9a52, #6fd48f);
       --navy: #1f2d55;
       --radius: 14px;
     }
@@ -39,6 +40,13 @@
     }
 
     a { color: var(--brand-strong); }
+
+    code {
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      font: 0.88em "Geist Mono", ui-monospace, monospace;
+    }
 
     .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
 
@@ -83,11 +91,13 @@
     h1 span { color: var(--brand); }
 
     .lead {
-      max-width: 560px;
+      max-width: 600px;
       margin: 0 auto 32px;
       font-size: 18px;
       color: var(--muted);
     }
+
+    .lead b { color: var(--text); font-weight: 600; }
 
     .download {
       display: inline-flex;
@@ -133,7 +143,7 @@
       font: 13px/1.5 "Geist Mono", ui-monospace, monospace;
     }
 
-    .command code { min-width: 0; overflow-x: auto; white-space: nowrap; }
+    .command code { min-width: 0; overflow-x: auto; white-space: nowrap; padding: 0; background: none; font: inherit; }
 
     .command button {
       flex: none;
@@ -148,9 +158,60 @@
 
     .command button:hover { background: var(--line); }
 
+    /* Demo */
+
+    .demo { margin: 56px auto 0; max-width: 940px; }
+
+    .steps {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 14px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .steps li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px 6px 6px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+      transition: color 0.3s, border-color 0.3s, background 0.3s;
+    }
+
+    .steps li span {
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      font-size: 12px;
+      transition: background 0.3s, color 0.3s;
+    }
+
+    .steps li.on { color: var(--text); border-color: var(--brand); }
+    .steps li.on span { background: var(--brand); color: #fff; }
+
+    .caption {
+      min-height: 3.2em;
+      max-width: 620px;
+      margin: 0 auto 18px;
+      font-size: 17px;
+      color: var(--muted);
+    }
+
+    .caption b { color: var(--text); font-weight: 600; }
+
     .window {
-      margin: 48px auto 0;
-      max-width: 940px;
+      position: relative;
       border: 1px solid var(--line);
       border-radius: var(--radius);
       background: var(--surface);
@@ -174,7 +235,10 @@
     .titlebar i:nth-child(2) { background: #f5c451; }
     .titlebar i:nth-child(3) { background: #5ec26a; }
 
-    .app { display: grid; grid-template-columns: 200px 1fr; min-height: 330px; }
+    .stage { transition: opacity 0.4s; }
+    .stage.fade { opacity: 0; }
+
+    .app { display: grid; grid-template-columns: 180px 1fr; height: 345px; }
 
     .side {
       padding: 14px 10px;
@@ -186,21 +250,25 @@
     .side .conn { display: flex; align-items: center; gap: 7px; font-weight: 600; color: var(--text); margin-bottom: 10px; }
     .side .conn img { width: 16px; height: 16px; }
     .side .group { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
-    .side .item { padding: 3px 8px; border-radius: 6px; }
+    .side .item { padding: 3px 8px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .side .item.on { background: color-mix(in srgb, var(--brand) 16%, transparent); color: var(--brand-strong); font-weight: 500; }
+    .side .item.new { animation: slide-in 0.5s ease-out; }
 
-    .main { min-width: 0; display: flex; flex-direction: column; }
+    .main { position: relative; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 
     .toolbar {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 10px 14px;
+      min-height: 46px;
+      padding: 8px 14px;
       border-bottom: 1px solid var(--line);
       font-size: 13px;
     }
 
-    .toolbar strong { font-family: "Geist Mono", ui-monospace, monospace; font-weight: 500; }
+    .toolbar strong { font-family: "Geist Mono", ui-monospace, monospace; font-weight: 500; white-space: nowrap; }
+    .toolbar .chips { display: flex; gap: 6px; min-width: 0; overflow: hidden; }
+    .toolbar .spacer { flex: 1; }
 
     .chip {
       padding: 2px 9px;
@@ -208,11 +276,24 @@
       border-radius: 999px;
       font-size: 12px;
       color: var(--muted);
+      white-space: nowrap;
     }
 
     .chip.active { border-color: var(--brand); color: var(--brand-strong); }
+    .chip.new { animation: pop-in 0.35s ease-out; }
 
-    .grid-scroll { overflow-x: auto; }
+    .tb-btn {
+      flex: none;
+      padding: 4px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface-2);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .grid-scroll { overflow: hidden; }
 
     table {
       width: 100%;
@@ -221,12 +302,37 @@
       white-space: nowrap;
     }
 
-    th, td { padding: 7px 14px; text-align: left; border-bottom: 1px solid var(--line); }
+    th, td { padding: 7px 12px; text-align: left; border-bottom: 1px solid var(--line); transition: opacity 0.35s, background 0.3s; }
     th { font-weight: 500; color: var(--muted); background: var(--surface-2); }
     th .pk { color: var(--peach); }
     td.num { text-align: right; }
-    td.null { color: var(--muted); font-style: italic; }
     td.fk { color: var(--brand-strong); }
+    td.json { max-width: 150px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+
+    .link {
+      display: inline-grid;
+      place-items: center;
+      width: 18px;
+      height: 18px;
+      margin-left: 4px;
+      border-radius: 5px;
+      vertical-align: -4px;
+      color: var(--brand-strong);
+      transition: background 0.3s, color 0.3s;
+    }
+
+    .link svg { width: 13px; height: 13px; }
+    .link.on { background: var(--brand); color: #fff; }
+
+    .fkx { padding-left: 0; padding-right: 0; transition: padding 0.6s ease; }
+    .fkx > div { max-width: 0; overflow: hidden; transition: max-width 0.6s ease; }
+    .expanded .fkx { padding-left: 12px; padding-right: 12px; }
+    .expanded .fkx > div { max-width: 160px; }
+    .expanded th.fkx { background: color-mix(in srgb, var(--brand) 14%, var(--surface-2)); color: var(--brand-strong); }
+
+    tr.out td { opacity: 0; }
+    tr.gone { display: none; }
+    tr.selected td { background: color-mix(in srgb, var(--brand) 10%, transparent); }
 
     .badge {
       padding: 1px 7px;
@@ -234,7 +340,141 @@
       background: color-mix(in srgb, var(--sky) 30%, transparent);
     }
 
-    section { padding: 80px 0 0; }
+    .badge.plan { background: color-mix(in srgb, var(--peach) 25%, transparent); }
+
+    .input {
+      display: inline-flex;
+      align-items: center;
+      min-width: 70px;
+      margin: -3px -6px;
+      padding: 2px 6px;
+      border: 1.5px solid var(--brand);
+      border-radius: 5px;
+      background: var(--surface);
+    }
+
+    .caret { width: 1.5px; height: 14px; margin-left: 1px; background: var(--brand); animation: blink 1s steps(1) infinite; }
+
+    td.saved { animation: saved 1.4s ease-out; }
+
+    .pop {
+      position: absolute;
+      top: 44px;
+      right: 12px;
+      z-index: 2;
+      width: 220px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface);
+      box-shadow: 0 16px 40px -16px rgba(31, 45, 85, 0.4);
+      font-size: 12px;
+      color: var(--muted);
+      opacity: 0;
+      transform: translateY(-6px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+
+    .pop.open { opacity: 1; transform: none; }
+    .pop .field { display: flex; align-items: center; height: 30px; margin: 6px 0 10px; padding: 0 8px; border: 1.5px solid var(--brand); border-radius: 7px; color: var(--text); font-size: 13px; }
+    .pop .pop-btn { display: inline-block; padding: 4px 12px; border-radius: 7px; background: var(--brand); color: #fff; font-weight: 600; }
+
+    .toast {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--navy);
+      color: #fbf7f0;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      opacity: 0;
+      transform: translate(-50%, 8px);
+      transition: opacity 0.3s, transform 0.3s;
+    }
+
+    .toast.open { opacity: 1; transform: translate(-50%, 0); }
+
+    .inspector {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 3;
+      width: min(310px, 88%);
+      padding: 14px 16px;
+      border-left: 1px solid var(--line);
+      background: var(--surface);
+      box-shadow: -20px 0 40px -24px rgba(31, 45, 85, 0.35);
+      font-size: 12px;
+      transform: translateX(105%);
+      transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.2, 1);
+    }
+
+    .inspector.open { transform: none; }
+    .inspector .head { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
+    .inspector .head span { color: var(--muted); font-weight: 400; }
+    .inspector dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; }
+    .inspector dt { color: var(--muted); }
+    .inspector dd { margin: 0; font-family: "Geist Mono", ui-monospace, monospace; }
+    .inspector .label { margin-bottom: 4px; color: var(--muted); }
+    .inspector .label em { font-style: normal; color: var(--peach); }
+
+    .jsonv {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      font: 12px/1.5 "Geist Mono", ui-monospace, monospace;
+    }
+
+    .jsonv .k { color: var(--brand-strong); }
+    .jsonv .s { color: var(--success); }
+    .jsonv .n { color: var(--peach); }
+    .jsonv .b { color: #b07cd8; }
+
+    .cursor {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 5;
+      pointer-events: none;
+      transition: transform 0.7s cubic-bezier(0.45, 0, 0.2, 1);
+    }
+
+    .cursor svg { display: block; width: 18px; height: 22px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3)); }
+
+    .cursor::before {
+      content: "";
+      position: absolute;
+      top: -14px;
+      left: -14px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--brand);
+      opacity: 0;
+    }
+
+    .cursor.click::before { animation: ripple 0.45s ease-out; }
+
+    @keyframes ripple { from { opacity: 0.5; transform: scale(0.3); } to { opacity: 0; transform: scale(1.4); } }
+    @keyframes blink { 50% { opacity: 0; } }
+    @keyframes pop-in { from { opacity: 0; transform: scale(0.8); } }
+    @keyframes slide-in { from { opacity: 0; transform: translateX(-10px); } }
+    @keyframes saved { from { background: color-mix(in srgb, var(--success) 35%, transparent); } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .cursor { display: none; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+
+    /* Sections */
+
+    section { padding: 96px 0 0; }
 
     h2 {
       margin: 0 0 8px;
@@ -243,24 +483,51 @@
       text-align: center;
     }
 
-    .sub { text-align: center; color: var(--muted); margin: 0 auto 40px; max-width: 520px; }
+    .sub { text-align: center; color: var(--muted); margin: 0 auto 40px; max-width: 560px; }
 
-    .features {
+    .values {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
       gap: 16px;
     }
 
-    .feature {
-      padding: 22px;
+    .value {
+      padding: 28px;
       border: 1px solid var(--line);
       border-radius: var(--radius);
       background: var(--surface);
     }
 
-    .feature h3 { margin: 0 0 6px; font-size: 16px; }
-    .feature p { margin: 0; font-size: 14px; color: var(--muted); }
-    .feature .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); margin-right: 8px; vertical-align: 2px; }
+    .value .kicker {
+      font: 500 12px "Geist Mono", ui-monospace, monospace;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--peach);
+    }
+
+    .value h3 { margin: 6px 0 10px; font-size: 22px; line-height: 1.25; letter-spacing: -0.01em; }
+    .value p { margin: 0; color: var(--muted); }
+
+    .value.star {
+      grid-column: 1 / -1;
+      border-color: color-mix(in srgb, var(--brand) 45%, var(--line));
+      background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 9%, var(--surface)), var(--surface) 60%);
+    }
+
+    .value.star h3 { font-size: 28px; }
+    .value.star p { max-width: 720px; font-size: 17px; }
+
+    .extras-title { margin: 56px 0 18px; font-size: 15px; font-weight: 600; text-align: center; color: var(--muted); }
+
+    .extras {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 22px 28px;
+      font-size: 14px;
+    }
+
+    .extras h4 { margin: 0 0 4px; font-size: 15px; }
+    .extras p { margin: 0; color: var(--muted); }
 
     .install {
       display: grid;
@@ -306,13 +573,17 @@
     }
 
     @media (max-width: 640px) {
-      .app { grid-template-columns: 1fr; min-height: 0; }
+      .app { grid-template-columns: 1fr; height: 340px; }
       .side { display: none; }
+      .steps li { padding-right: 10px; font-size: 13px; }
+      .caption { font-size: 15px; min-height: 4.8em; }
       nav .links a.hide-sm { display: none; }
+      .value, .value.star { padding: 22px; }
+      .value.star h3 { font-size: 24px; }
       .support { flex-direction: column; text-align: center; padding: 28px 20px; }
       .support h2 { text-align: center; }
       .support-actions { justify-content: center; }
-      section { padding-top: 64px; }
+      section { padding-top: 72px; }
     }
   </style>
 </head>
@@ -321,7 +592,7 @@
     <nav>
       <a class="logo" href="./"><img src="icon.svg" alt="">OTTR</a>
       <div class="links">
-        <a class="hide-sm" href="#features">Features</a>
+        <a class="hide-sm" href="#why">Why OTTR</a>
         <a class="hide-sm" href="#install">Install</a>
         <a href="https://github.com/SimonDosda/ottr">GitHub</a>
         <a href="https://ko-fi.com/cottr">Support</a>
@@ -331,7 +602,7 @@
     <header class="hero">
       <img class="icon" src="icon.svg" alt="OTTR app icon">
       <h1>Databases.<br><span>Made delightful.</span></h1>
-      <p class="lead">A modern PostgreSQL client. Powerful enough for serious development, simple enough to feel immediately understandable.</p>
+      <p class="lead">The Postgres client that <b>joins your tables for you</b>. Click a foreign key and the related data shows up right in the row, ready to filter, edit and save.</p>
 
       <div id="terminal">
         <p class="command-label">Install is one line in your terminal, on macOS and Linux:</p>
@@ -345,57 +616,61 @@
       <p class="meta" id="download-meta">Free and open source · macOS, Windows and Linux</p>
       <div class="others" id="others"><a id="windows-link" href="https://github.com/SimonDosda/ottr/releases/latest">On Windows? Download the installer</a></div>
 
-      <div class="window" aria-hidden="true">
-        <div class="titlebar"><i></i><i></i><i></i></div>
-        <div class="app">
-          <aside class="side">
-            <div class="conn"><img src="icon.svg" alt="">shop · local</div>
-            <div class="group">Views</div>
-            <div class="item">Big orders this month</div>
-            <div class="group">public</div>
-            <div class="item">customers</div>
-            <div class="item on">orders</div>
-            <div class="item">products</div>
-            <div class="item">order_items</div>
-          </aside>
-          <div class="main">
-            <div class="toolbar">
-              <strong>public.orders</strong>
-              <span class="chip active">total &gt; 100</span>
-              <span class="chip">↓ created_at</span>
-            </div>
-            <div class="grid-scroll">
-              <table>
-                <thead>
-                  <tr><th><span class="pk">⚷</span> id</th><th>customer_id</th><th>customer.name</th><th>total</th><th>status</th><th>shipped_at</th></tr>
-                </thead>
-                <tbody>
-                  <tr><td class="num">1042</td><td class="fk num">318</td><td>Ada Lovelace</td><td class="num">249.90</td><td><span class="badge">paid</span></td><td>2026-11-28 14:02</td></tr>
-                  <tr><td class="num">1041</td><td class="fk num">87</td><td>Grace Hopper</td><td class="num">129.00</td><td><span class="badge">shipped</span></td><td>2026-11-27 09:41</td></tr>
-                  <tr><td class="num">1039</td><td class="fk num">412</td><td>Alan Turing</td><td class="num">512.40</td><td><span class="badge">paid</span></td><td class="null">NULL</td></tr>
-                  <tr><td class="num">1036</td><td class="fk num">87</td><td>Grace Hopper</td><td class="num">184.75</td><td><span class="badge">shipped</span></td><td>2026-11-25 17:20</td></tr>
-                  <tr><td class="num">1031</td><td class="fk num">29</td><td>Edsger Dijkstra</td><td class="num">305.10</td><td><span class="badge">refunded</span></td><td class="null">NULL</td></tr>
-                  <tr><td class="num">1027</td><td class="fk num">318</td><td>Ada Lovelace</td><td class="num">142.00</td><td><span class="badge">paid</span></td><td>2026-11-22 11:05</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+      <div class="demo" id="demo">
+        <ol class="steps">
+          <li data-caption="<b>Click a foreign key.</b> The customer joins the table, right next to it. Then filter on it like any other column."><span>1</span>Follow keys</li>
+          <li data-caption="<b>Double-click to fix a value.</b> No UPDATE to write, no IDs to copy."><span>2</span>Edit in place</li>
+          <li data-caption="<b>Save it under a name.</b> Filters, related columns and layout included. Next time, it's one click away."><span>3</span>Save the view</li>
+          <li data-caption="<b>Open a row.</b> JSON reads like JSON: indented and coloured, not one long line."><span>4</span>Read JSON</li>
+        </ol>
+        <p class="caption" id="caption">&nbsp;</p>
+        <div class="window" aria-hidden="true">
+          <div class="titlebar"><i></i><i></i><i></i></div>
+          <div class="stage" id="stage"></div>
+          <div class="cursor" id="cursor"><svg viewBox="0 0 18 22"><path d="M1 1v17l4.6-4.4 3 7 3-1.3-3-6.8H15z" fill="#fff" stroke="#1f2d55" stroke-width="1.4" stroke-linejoin="round"/></svg></div>
         </div>
       </div>
     </header>
 
-    <section id="features">
-      <h2>Everything you reach for, nothing you don't</h2>
-      <p class="sub">Connect, browse your schemas, explore tables and edit values, without writing a query unless you want to.</p>
-      <div class="features">
-        <div class="feature"><h3><span class="dot"></span>Saved connections</h3><p>Host, port, database, user and SSL mode. Passwords live in your system's keychain, never in plain text.</p></div>
-        <div class="feature"><h3><span class="dot"></span>Schema tree</h3><p>Tables, views, materialized views and foreign tables, grouped by schema.</p></div>
-        <div class="feature"><h3><span class="dot"></span>Sort and filter</h3><p>Sort any column and combine filters like contains, =, &lt;, is null. Everything runs on the server.</p></div>
-        <div class="feature"><h3><span class="dot"></span>Follow foreign keys</h3><p>Join the referenced row's columns right into the table, then sort, filter and edit them too.</p></div>
-        <div class="feature"><h3><span class="dot"></span>Saved views</h3><p>Keep a table with its filters, sort, expanded keys and column layout under a name.</p></div>
-        <div class="feature"><h3><span class="dot"></span>Edit in place</h3><p>Double-click a cell to change it or set it to NULL. Rows are matched on their primary key.</p></div>
-        <div class="feature"><h3><span class="dot"></span>See the SQL</h3><p>Open the query behind any table or view, tweak it and run your own.</p></div>
-        <div class="feature"><h3><span class="dot"></span>Columns your way</h3><p>Hide, reorder and resize columns. The layout is saved with the view.</p></div>
+    <section id="why">
+      <h2>Spend your time on the data, not on getting to it</h2>
+      <p class="sub">Most of a day in a database tool goes to opening one table to understand another. OTTR cuts that out.</p>
+      <div class="values">
+        <div class="value star">
+          <div class="kicker">Follow foreign keys</div>
+          <h3>Stop writing joins just to read your data</h3>
+          <p>You see <code>customer_id = 318</code>. Instead of opening the customers table and searching for 318, click the key: the customer's columns join your table, right next to it. Click again to go deeper, to the customer's company, its owner, and so on. Related columns sort, filter and edit like any other, so "every order from a Pro customer, newest first" is three clicks.</p>
+        </div>
+        <div class="value">
+          <div class="kicker">Edit in place</div>
+          <h3>Fix it where you see it</h3>
+          <p>Double-click a value to change it or set it to <code>NULL</code>, even in a related table or in the results of your own query. No <code>UPDATE</code> to write, no IDs to copy, and the row is always matched on its primary key.</p>
+        </div>
+        <div class="value">
+          <div class="kicker">Saved views</div>
+          <h3>Build it once, open it in one click</h3>
+          <p>Save a table exactly as you set it up, with its filters, sort, related columns and column layout, under a name like "Failed payments this week". It waits for you in the sidebar.</p>
+        </div>
+        <div class="value">
+          <div class="kicker">JSON</div>
+          <h3>JSON you can actually read</h3>
+          <p><code>json</code> and <code>jsonb</code> values open indented and coloured. Edit them in the same form: OTTR checks the JSON before saving, so you never store a broken one.</p>
+        </div>
+        <div class="value">
+          <div class="kicker">Lightweight</div>
+          <h3>Opens before you've finished thinking</h3>
+          <p>A small native app, quick to start and light on memory. It installs in one line and updates itself.</p>
+        </div>
+      </div>
+
+      <p class="extras-title">And everything else you'd expect</p>
+      <div class="extras">
+        <div><h4>Find any table with ⌘K</h4><p>Tables, views and materialized views across every schema.</p></div>
+        <div><h4>Write your own SQL</h4><p>With autocomplete, and Postgres' errors pointing at the right line.</p></div>
+        <div><h4>Sort and filter on the server</h4><p>Big tables stay fast, and paging stays stable.</p></div>
+        <div><h4>Columns your way</h4><p>Hide, reorder and resize. The layout is saved with the view.</p></div>
+        <div><h4>Passwords in your keychain</h4><p>Never stored on disk in plain text.</p></div>
+        <div><h4>macOS, Windows and Linux</h4><p>Free and open source, MIT licensed.</p></div>
       </div>
     </section>
 
@@ -447,6 +722,78 @@
     </footer>
   </div>
 
+  <template id="demo-start">
+    <div class="app">
+      <aside class="side">
+        <div class="conn"><img src="icon.svg" alt="">shop · local</div>
+        <div class="group">Views</div>
+        <div class="item" data-views>Big orders this month</div>
+        <div class="group">public</div>
+        <div class="item">customers</div>
+        <div class="item on">orders</div>
+        <div class="item">products</div>
+        <div class="item">order_items</div>
+      </aside>
+      <div class="main">
+        <div class="toolbar">
+          <strong data-crumb>public.orders</strong>
+          <span class="chips" data-chips><span class="chip">↓ created_at</span></span>
+          <span class="spacer"></span>
+          <span class="tb-btn" data-save>Save view</span>
+        </div>
+        <div class="grid-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th><span class="pk">⚷</span> id</th>
+                <th>customer_id<span class="link" data-link><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span></th>
+                <th class="fkx"><div>customer.name</div></th>
+                <th class="fkx" data-plan><div>customer.plan</div></th>
+                <th>total</th>
+                <th>status</th>
+                <th>metadata</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-inspect><td class="num">1042</td><td class="fk num">318</td><td class="fkx"><div>Ada Lovelace</div></td><td class="fkx"><div><span class="badge plan">pro</span></div></td><td class="num">249.90</td><td><span class="badge">paid</span></td><td class="json">{"source":"web","items":3,"coupon":null}</td></tr>
+              <tr class="free"><td class="num">1041</td><td class="fk num">87</td><td class="fkx"><div>Grace Hopper</div></td><td class="fkx"><div><span class="badge plan">free</span></div></td><td class="num">129.00</td><td><span class="badge">shipped</span></td><td class="json">{"source":"app","items":1}</td></tr>
+              <tr><td class="num">1039</td><td class="fk num">412</td><td class="fkx"><div>Alan Turing</div></td><td class="fkx"><div><span class="badge plan">pro</span></div></td><td class="num">512.40</td><td data-edit><span class="badge">paid</span></td><td class="json">{"source":"web","items":7}</td></tr>
+              <tr class="free"><td class="num">1036</td><td class="fk num">87</td><td class="fkx"><div>Grace Hopper</div></td><td class="fkx"><div><span class="badge plan">free</span></div></td><td class="num">184.75</td><td><span class="badge">shipped</span></td><td class="json">{"source":"app","items":2}</td></tr>
+              <tr><td class="num">1031</td><td class="fk num">29</td><td class="fkx"><div>Edsger Dijkstra</div></td><td class="fkx"><div><span class="badge plan">pro</span></div></td><td class="num">305.10</td><td><span class="badge">refunded</span></td><td class="json">{"source":"web","items":4}</td></tr>
+              <tr><td class="num">1027</td><td class="fk num">318</td><td class="fkx"><div>Ada Lovelace</div></td><td class="fkx"><div><span class="badge plan">pro</span></div></td><td class="num">142.00</td><td><span class="badge">paid</span></td><td class="json">{"source":"web","items":2}</td></tr>
+              <tr><td class="num">1024</td><td class="fk num">29</td><td class="fkx"><div>Edsger Dijkstra</div></td><td class="fkx"><div><span class="badge plan">pro</span></div></td><td class="num">88.20</td><td><span class="badge">shipped</span></td><td class="json">{"source":"app","items":1}</td></tr>
+              <tr class="free"><td class="num">1019</td><td class="fk num">156</td><td class="fkx"><div>Barbara Liskov</div></td><td class="fkx"><div><span class="badge plan">free</span></div></td><td class="num">64.00</td><td><span class="badge">paid</span></td><td class="json">{"source":"web","items":1}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pop">
+          View name
+          <div class="field"><span></span><i class="caret"></i></div>
+          <span class="pop-btn">Save</span>
+        </div>
+        <div class="toast">✓ Saved as "Pro orders"</div>
+        <aside class="inspector">
+          <div class="head">Order 1042 <span>✕</span></div>
+          <dl>
+            <dt>customer.name</dt><dd>Ada Lovelace</dd>
+            <dt>status</dt><dd>paid</dd>
+          </dl>
+          <div class="label">metadata <em>jsonb</em></div>
+<pre class="jsonv">{
+  <span class="k">"source"</span>: <span class="s">"web"</span>,
+  <span class="k">"items"</span>: <span class="n">3</span>,
+  <span class="k">"coupon"</span>: <span class="b">null</span>,
+  <span class="k">"gift"</span>: <span class="b">true</span>,
+  <span class="k">"shipping"</span>: {
+    <span class="k">"method"</span>: <span class="s">"express"</span>,
+    <span class="k">"country"</span>: <span class="s">"FR"</span>
+  }
+}</pre>
+        </aside>
+      </div>
+    </div>
+  </template>
+
   <script>
     document.getElementById("copy").addEventListener("click", async (event) => {
       const button = event.currentTarget;
@@ -475,6 +822,154 @@
         document.getElementById("download").href = installer.browser_download_url;
         document.getElementById("windows-link").href = installer.browser_download_url;
       }
+    })();
+
+    (() => {
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const demo = document.getElementById("demo");
+      const win = demo.querySelector(".window");
+      const stage = document.getElementById("stage");
+      const cursor = document.getElementById("cursor");
+      const caption = document.getElementById("caption");
+      const steps = [...demo.querySelectorAll(".steps li")];
+      const start = document.getElementById("demo-start");
+      const $ = (selector) => stage.querySelector(selector);
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, still ? 0 : ms));
+
+      const showStep = (index) => {
+        steps.forEach((li, i) => li.classList.toggle("on", still || i === index));
+        caption.innerHTML = steps[index].dataset.caption;
+      };
+
+      const reveal = async (el) => {
+        const grid = $(".grid-scroll");
+        if (!grid.contains(el)) return;
+        const g = grid.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        if (r.left >= g.left && r.right <= g.right) return;
+        grid.scrollBy({ left: r.left - g.left - 24, behavior: still ? "auto" : "smooth" });
+        await wait(450);
+      };
+
+      const point = async (el, fx = 0.5, fy = 0.55) => {
+        await reveal(el);
+        const w = win.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        cursor.style.transform = `translate(${r.left - w.left + r.width * fx}px, ${r.top - w.top + r.height * fy}px)`;
+        await wait(800);
+      };
+
+      const click = async () => {
+        cursor.classList.remove("click");
+        void cursor.offsetWidth;
+        cursor.classList.add("click");
+        await wait(220);
+      };
+
+      const type = async (el, text) => {
+        for (const char of text) {
+          el.textContent += char;
+          await wait(70);
+        }
+      };
+
+      const followKeys = async () => {
+        showStep(0);
+        const link = $("[data-link]");
+        await point(link);
+        await click();
+        link.classList.add("on");
+        $("table").classList.add("expanded");
+        await wait(1400);
+
+        await point($("[data-plan]"), 0.6);
+        await click();
+        const chip = document.createElement("span");
+        chip.className = "chip active new";
+        chip.textContent = "customer.plan = pro";
+        $("[data-chips]").prepend(chip);
+        stage.querySelectorAll("tr.free").forEach((tr) => tr.classList.add("out"));
+        await wait(400);
+        stage.querySelectorAll("tr.free").forEach((tr) => tr.classList.add("gone"));
+        await wait(1600);
+      };
+
+      const editInPlace = async () => {
+        showStep(1);
+        const cell = $("[data-edit]");
+        await point(cell, 0.3);
+        await click();
+        await wait(60);
+        await click();
+        cell.innerHTML = '<span class="input"><span></span><i class="caret"></i></span>';
+        await wait(400);
+        await type(cell.querySelector(".input span"), "shipped");
+        await wait(500);
+        cell.innerHTML = '<span class="badge">shipped</span>';
+        cell.classList.add("saved");
+        await wait(1800);
+      };
+
+      const saveView = async () => {
+        showStep(2);
+        await point($("[data-save]"));
+        await click();
+        const pop = $(".pop");
+        pop.classList.add("open");
+        await wait(400);
+        await type(pop.querySelector(".field span"), "Pro orders");
+        await wait(200);
+        await point(pop.querySelector(".pop-btn"));
+        await click();
+        pop.classList.remove("open");
+
+        $("[data-crumb]").textContent = "Pro orders";
+        $(".side .item.on").classList.remove("on");
+        const item = document.createElement("div");
+        item.className = "item on new";
+        item.textContent = "Pro orders";
+        $("[data-views]").after(item);
+        const toast = $(".toast");
+        toast.classList.add("open");
+        await wait(1800);
+        if (!still) toast.classList.remove("open");
+        await wait(300);
+      };
+
+      const readJson = async () => {
+        showStep(3);
+        const row = $("[data-inspect]");
+        await point(row.cells[0], 0.4);
+        await click();
+        row.classList.add("selected");
+        $(".inspector").classList.add("open");
+        await wait(4200);
+      };
+
+      const play = async () => {
+        for (;;) {
+          stage.replaceChildren(start.content.cloneNode(true));
+          cursor.style.transform = `translate(${win.clientWidth * 0.62}px, ${win.clientHeight - 40}px)`;
+          stage.classList.remove("fade");
+          await wait(700);
+          await followKeys();
+          await editInPlace();
+          await saveView();
+          await readJson();
+          if (still) return;
+          stage.classList.add("fade");
+          await wait(500);
+        }
+      };
+
+      stage.replaceChildren(start.content.cloneNode(true));
+      showStep(0);
+
+      new IntersectionObserver((entries, observer) => {
+        if (!entries[0].isIntersecting) return;
+        observer.disconnect();
+        play();
+      }, { threshold: 0.3 }).observe(win);
     })();
   </script>
 </body>
