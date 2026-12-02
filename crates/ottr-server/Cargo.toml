@@ -1,6 +1,6 @@
 [package]
 name = "ottr-server"
-version = "0.4.1"
+version = "0.5.0"
 description = "OTTR's backend over stdin and stdout, for the VS Code extension"
 authors = ["Simon Dosda"]
 license = "MIT"
