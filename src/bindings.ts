@@ -19,6 +19,8 @@ export const commands = {
 	/**  The SQL a view saved with a layout instead of SQL stands for. */
 	savedLayoutSql: (connectionId: string, schema: string, table: string, layout: SavedLayout_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("saved_layout_sql", { connectionId, schema, table, layout }, options),
 	updateCell: (connectionId: string, schema: string, table: string, update: CellUpdate_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("update_cell", { connectionId, schema, table, update }, options),
+	/**  Sets every given cell to `value`, all in one transaction. Returns how many rows were updated. */
+	updateCells: (connectionId: string, cells: ColumnCells[], value: string | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("update_cells", { connectionId, cells, value }, options),
 	/**  Returns how many rows were deleted, fewer when some were already gone. */
 	deleteRows: (connectionId: string, schema: string, table: string, keys: KeyValue[][], options?: InvokeOptions) => __TAURI_INVOKE<number>("delete_rows", { connectionId, schema, table, keys }, options),
 	/**  Columns left out get their default. */
@@ -43,6 +45,14 @@ export type CellUpdate_Serialize = {
 	key: KeyValue[],
 	column: string,
 	value: string | null,
+};
+
+/**  Cells of one column, in the rows found by their full primary key. */
+export type ColumnCells = {
+	schema: string,
+	table: string,
+	column: string,
+	keys: KeyValue[][],
 };
 
 export type ColumnInfo = ColumnInfo_Serialize | ColumnInfo_Deserialize;

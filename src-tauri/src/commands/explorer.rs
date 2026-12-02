@@ -1,7 +1,7 @@
 use ottr_core::Backend;
 use ottr_core::error::AppResult;
 use ottr_core::pg::browse::{PageRequest, TablePage};
-use ottr_core::pg::edit::{CellUpdate, ColumnValue, KeyValue};
+use ottr_core::pg::edit::{CellUpdate, ColumnCells, ColumnValue, KeyValue};
 use ottr_core::pg::introspect::{TableColumn, TableInfo};
 use ottr_core::pg::layout::SavedLayout;
 use ottr_core::pg::sql::TextRow;
@@ -62,6 +62,18 @@ pub async fn update_cell(
     backend
         .update_cell(&connection_id, &schema, &table, update)
         .await
+}
+
+/// Sets every given cell to `value`, all in one transaction. Returns how many rows were updated.
+#[tauri::command]
+#[specta::specta]
+pub async fn update_cells(
+    backend: State<'_, Backend>,
+    connection_id: String,
+    cells: Vec<ColumnCells>,
+    value: Option<String>,
+) -> AppResult<u32> {
+    backend.update_cells(&connection_id, cells, value).await
 }
 
 /// Returns how many rows were deleted, fewer when some were already gone.

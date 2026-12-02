@@ -18,6 +18,7 @@ pub fn run() {
         commands::explorer::fetch_table_page,
         commands::explorer::saved_layout_sql,
         commands::explorer::update_cell,
+        commands::explorer::update_cells,
         commands::explorer::delete_rows,
         commands::explorer::insert_row,
         commands::views::list_views,

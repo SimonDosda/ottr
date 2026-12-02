@@ -48,12 +48,22 @@ type Props = {
   onMoveColumn?: (column: GridColumn, target: GridColumn, before: boolean) => void;
   /** `null` goes back to sizing the column to its content. */
   onResizeColumn?: (column: GridColumn, width: number | null) => void;
-  selectedRows?: number[];
-  onSelectRow?: (rowIndex: number, mode: SelectMode) => void;
+  selection?: CellRange | null;
+  onSelectionChange?: (selection: CellRange) => void;
 };
 
-/** `toggle` adds or removes the row (⌘ or Ctrl-click), `range` extends to it (Shift-click). */
-export type SelectMode = "only" | "toggle" | "range";
+/** A cell by its row and its position among the grid's columns. */
+export type Cell = { row: number; column: number };
+
+/** The rectangle of cells between where the selection started and where it ends. */
+export type CellRange = { anchor: Cell; focus: Cell };
+
+export function rangeBounds({ anchor, focus }: CellRange) {
+  return {
+    rows: [Math.min(anchor.row, focus.row), Math.max(anchor.row, focus.row)] as const,
+    columns: [Math.min(anchor.column, focus.column), Math.max(anchor.column, focus.column)] as const,
+  };
+}
 
 type CellPosition = { row: number; column: number };
 
@@ -124,8 +134,8 @@ export function ResultGrid({
   onHideColumn,
   onMoveColumn,
   onResizeColumn,
-  selectedRows = [],
-  onSelectRow,
+  selection = null,
+  onSelectionChange,
 }: Props) {
   const [openFilter, setOpenFilter] = useState<number | null>(null);
   const [editing, setEditing] = useState<CellPosition | null>(null);
@@ -215,6 +225,39 @@ export function ResultGrid({
   };
 
   const dragged = drag && columns.find((c) => c.index === drag.from);
+
+  const bounds = selection && rangeBounds(selection);
+  const rowSelected = (row: number) => !!bounds && row >= bounds.rows[0] && row <= bounds.rows[1];
+  const cellSelected = (row: number, column: number) =>
+    rowSelected(row) && column >= bounds!.columns[0] && column <= bounds!.columns[1];
+
+  /**
+   * Pressing selects from the cell, or extends the selection to it with Shift. Dragging then
+   * extends it to the cell under the mouse. A row number stands for its whole row.
+   */
+  const lastColumn = columns.length - 1;
+  const selectingRows = useRef(false);
+  const selecting = useRef(false);
+  const startSelecting = (e: MouseEvent, cell: Cell, wholeRow: boolean) => {
+    if (!onSelectionChange || e.button !== 0) return;
+    e.preventDefault();
+    const anchor =
+      e.shiftKey && selection ? selection.anchor : wholeRow ? { ...cell, column: 0 } : cell;
+    onSelectionChange({ anchor, focus: wholeRow ? { ...cell, column: lastColumn } : cell });
+    selecting.current = true;
+    selectingRows.current = wholeRow;
+    const stop = () => {
+      selecting.current = false;
+      document.removeEventListener("mouseup", stop);
+    };
+    document.addEventListener("mouseup", stop);
+  };
+  const extendSelection = (cell: Cell) => {
+    if (!selecting.current || !selection || !onSelectionChange) return;
+    const focus = selectingRows.current ? { ...cell, column: lastColumn } : cell;
+    if (focus.row !== selection.focus.row || focus.column !== selection.focus.column)
+      onSelectionChange({ anchor: selection.anchor, focus });
+  };
 
   return (
     <>
@@ -322,54 +365,49 @@ export function ResultGrid({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, i) => {
-            const selected = selectedRows.includes(i);
-            return (
-              <tr
-                key={i}
-                onMouseDown={(e) => e.shiftKey && onSelectRow && e.preventDefault()}
-                onClick={
-                  onSelectRow &&
-                  ((e) =>
-                    onSelectRow(i, e.shiftKey ? "range" : e.metaKey || e.ctrlKey ? "toggle" : "only"))
-                }
-                className={selected ? "bg-brand-900/60" : "hover:bg-ink-900"}
+          {rows.map((row, i) => (
+            <tr key={i} className={rowSelected(i) ? "" : "hover:bg-ink-900"}>
+              <td
+                onMouseDown={(e) => startSelecting(e, { row: i, column: lastColumn }, true)}
+                onMouseEnter={() => extendSelection({ row: i, column: lastColumn })}
+                className={`border-b border-ink-800/60 px-2 py-2 text-right select-none ${rowSelected(i) ? "bg-brand-900/60 text-ink-300" : "text-ink-600"} ${onSelectionChange ? "cursor-pointer" : ""}`}
               >
-                <td className="border-b border-ink-800/60 px-2 py-2 text-right text-ink-600 select-none">
-                  {firstRowNumber + i}
-                </td>
-                {columns.map((column) => {
-                  const { info, index: j, rowKey } = column;
-                  const value = row[j];
-                  const editable = onCellEdit && rowKey?.every((k) => row[k.index] !== null);
-                  return editable && editing?.row === i && editing.column === j ? (
-                    <td
-                      key={j}
-                      style={widthStyle(column)}
-                      className="relative border-b border-ink-800/60 px-3 py-1.5"
-                    >
-                      <CellEditor
-                        initial={value}
-                        column={info}
-                        onSave={(next) => onCellEdit(i, column, next)}
-                        onCancel={() => setEditing(null)}
-                      />
-                    </td>
-                  ) : (
-                    <td
-                      key={j}
-                      title={value === null ? undefined : displayValue(value, info)}
-                      style={widthStyle(column)}
-                      onDoubleClick={editable ? () => setEditing({ row: i, column: j }) : undefined}
-                      className={`max-w-xs truncate border-b border-ink-800/60 px-3 py-2 whitespace-nowrap ${column.joined && !selected ? "bg-brand-950/50" : ""} ${column.foreignKeys.length > 0 ? "text-brand-400" : ""}`}
-                    >
-                      <CellValue value={value} column={info} />
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
+                {firstRowNumber + i}
+              </td>
+              {columns.map((column, position) => {
+                const { info, index: j, rowKey } = column;
+                const value = row[j];
+                const editable = onCellEdit && rowKey?.every((k) => row[k.index] !== null);
+                const selected = cellSelected(i, position);
+                return editable && editing?.row === i && editing.column === j ? (
+                  <td
+                    key={j}
+                    style={widthStyle(column)}
+                    className="relative border-b border-ink-800/60 px-3 py-1.5"
+                  >
+                    <CellEditor
+                      initial={value}
+                      column={info}
+                      onSave={(next) => onCellEdit(i, column, next)}
+                      onCancel={() => setEditing(null)}
+                    />
+                  </td>
+                ) : (
+                  <td
+                    key={j}
+                    title={value === null ? undefined : displayValue(value, info)}
+                    style={widthStyle(column)}
+                    onMouseDown={(e) => startSelecting(e, { row: i, column: position }, false)}
+                    onMouseEnter={() => extendSelection({ row: i, column: position })}
+                    onDoubleClick={editable ? () => setEditing({ row: i, column: j }) : undefined}
+                    className={`max-w-xs truncate border-b border-ink-800/60 px-3 py-2 whitespace-nowrap select-none ${selected ? "bg-brand-900/60" : column.joined ? "bg-brand-950/50" : ""} ${column.foreignKeys.length > 0 ? "text-brand-400" : ""}`}
+                  >
+                    <CellValue value={value} column={info} />
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
         </tbody>
       </table>
     </>

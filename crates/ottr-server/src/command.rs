@@ -1,7 +1,7 @@
 use ottr_core::Backend;
 use ottr_core::error::AppResult;
 use ottr_core::pg::browse::PageRequest;
-use ottr_core::pg::edit::{CellUpdate, ColumnValue, KeyValue};
+use ottr_core::pg::edit::{CellUpdate, ColumnCells, ColumnValue, KeyValue};
 use ottr_core::pg::layout::SavedLayout;
 use ottr_core::storage::profiles::ConnectionProfile;
 use ottr_core::storage::views::SavedView;
@@ -57,6 +57,12 @@ pub enum Command {
         schema: String,
         table: String,
         update: CellUpdate,
+    },
+    #[serde(rename_all = "camelCase")]
+    UpdateCells {
+        connection_id: String,
+        cells: Vec<ColumnCells>,
+        value: Option<String>,
     },
     #[serde(rename_all = "camelCase")]
     DeleteRows {
@@ -127,6 +133,11 @@ impl Command {
                     .update_cell(&connection_id, &schema, &table, update)
                     .await?,
             ),
+            Command::UpdateCells {
+                connection_id,
+                cells,
+                value,
+            } => json(backend.update_cells(&connection_id, cells, value).await?),
             Command::DeleteRows {
                 connection_id,
                 schema,

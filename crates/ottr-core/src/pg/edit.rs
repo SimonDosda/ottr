@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use tokio_postgres::Client;
+use tokio_postgres::{Client, SimpleQueryMessage};
 
 use crate::error::{AppError, AppResult};
 use crate::pg::introspect::{table_columns, ColumnInfo};
@@ -28,6 +28,16 @@ pub struct ColumnValue {
     pub value: Option<String>,
 }
 
+/// Cells of one column, in the rows found by their full primary key.
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ColumnCells {
+    pub schema: String,
+    pub table: String,
+    pub column: String,
+    pub keys: Vec<Vec<KeyValue>>,
+}
+
 /// The row is found by its full primary key, so at most one row changes.
 /// Returns the updated row as Postgres stored it, in the same text form as table pages.
 pub async fn update_cell(
@@ -39,6 +49,34 @@ pub async fn update_cell(
     let columns = table_columns(client, schema, table).await?;
     let sql = update_sql(schema, table, &columns, update)?;
     first_row(client, &sql).await
+}
+
+/// Sets every given cell to `value`, all in one transaction. Returns how many rows were updated,
+/// fewer when some were already gone.
+pub async fn update_cells(
+    client: &Client,
+    cells: &[ColumnCells],
+    value: Option<&str>,
+) -> AppResult<u32> {
+    let mut statements = Vec::new();
+    for column in cells.iter().filter(|c| !c.keys.is_empty()) {
+        let columns = table_columns(client, &column.schema, &column.table).await?;
+        statements.push(update_cells_sql(&columns, column, value)?);
+    }
+    if statements.is_empty() {
+        return Ok(0);
+    }
+    // Statements sent together in one simple query run as a single transaction.
+    let updated: u64 = client
+        .simple_query(&statements.join(";\n"))
+        .await?
+        .into_iter()
+        .filter_map(|message| match message {
+            SimpleQueryMessage::CommandComplete(rows) => Some(rows),
+            _ => None,
+        })
+        .sum();
+    Ok(updated as u32)
 }
 
 /// Each row is found by its full primary key, and all are deleted in one statement, so either
@@ -117,6 +155,15 @@ fn key_condition(columns: &[ColumnInfo], key: &[KeyValue]) -> AppResult<String> 
         .join(" AND "))
 }
 
+/// Matches any of the rows, each by its full primary key.
+fn keys_condition(columns: &[ColumnInfo], keys: &[Vec<KeyValue>]) -> AppResult<String> {
+    Ok(keys
+        .iter()
+        .map(|key| key_condition(columns, key).map(|condition| format!("({condition})")))
+        .collect::<AppResult<Vec<_>>>()?
+        .join(" OR "))
+}
+
 fn update_sql(
     schema: &str,
     table: &str,
@@ -139,14 +186,25 @@ fn delete_sql(
     columns: &[ColumnInfo],
     keys: &[Vec<KeyValue>],
 ) -> AppResult<String> {
-    let conditions = keys
-        .iter()
-        .map(|key| key_condition(columns, key).map(|condition| format!("({condition})")))
-        .collect::<AppResult<Vec<_>>>()?;
     Ok(format!(
         "DELETE FROM {} WHERE {} RETURNING 1",
         qualified(schema, table),
-        conditions.join(" OR ")
+        keys_condition(columns, keys)?
+    ))
+}
+
+fn update_cells_sql(
+    columns: &[ColumnInfo],
+    cells: &ColumnCells,
+    value: Option<&str>,
+) -> AppResult<String> {
+    check_column(columns, &cells.column)?;
+    Ok(format!(
+        "UPDATE {} SET {} = {} WHERE {}",
+        qualified(&cells.schema, &cells.table),
+        quote_ident(&cells.column),
+        literal(value),
+        keys_condition(columns, &cells.keys)?
     ))
 }
 
@@ -258,6 +316,22 @@ mod tests {
         assert_eq!(
             sql,
             r#"DELETE FROM "s"."t" WHERE ("a" = '1' AND "b" = '2') OR ("a" = '3' AND "b" = '4') RETURNING 1"#
+        );
+    }
+
+    #[test]
+    fn updates_cells_of_several_rows() {
+        let columns = [column("id", true), column("name", false)];
+        let cells = ColumnCells {
+            schema: "s".into(),
+            table: "t".into(),
+            column: "name".into(),
+            keys: vec![vec![key("id", "1")], vec![key("id", "2")]],
+        };
+        let sql = update_cells_sql(&columns, &cells, Some("x")).unwrap();
+        assert_eq!(
+            sql,
+            r#"UPDATE "s"."t" SET "name" = 'x' WHERE ("id" = '1') OR ("id" = '2')"#
         );
     }
 

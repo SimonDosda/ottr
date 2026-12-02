@@ -16,11 +16,18 @@ import { useConnections } from "../../stores/connections";
 import { useExplorer, type SelectedTable } from "../../stores/explorer";
 import { OtterLoader } from "../layout/OtterLoader";
 import { ArrowDownIcon, CloseIcon, CodeIcon, FunnelIcon, PlusIcon, ReloadIcon, TrashIcon } from "../results/icons";
-import { isColumn, ResultGrid, type GridColumn, type SelectMode } from "../results/ResultGrid";
+import {
+  isColumn,
+  rangeBounds,
+  ResultGrid,
+  type CellRange,
+  type GridColumn,
+} from "../results/ResultGrid";
 import { NewRowForm } from "../results/NewRowForm";
 import { RowInspector } from "../results/RowInspector";
 import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
+import { BulkEditPopover, DeleteRowsPopover } from "./SelectionPopovers";
 import { SqlPanel } from "./SqlPanel";
 import * as sqlEdits from "./sqlEdits";
 import {
@@ -176,18 +183,22 @@ export function TableView({ table }: { table: SelectedTable }) {
   const [editError, setEditError] = useState<string | null>(null);
   /** The SQL the shown page was read with, which its columns match. */
   const [pageSql, setPageSql] = useState<string | null>(null);
-  const [selectedRows, setSelectedRows] = useState<number[]>([]);
-  /** The row a Shift-click selects from. */
-  const selectionAnchor = useRef<number | null>(null);
+  const [selection, setSelection] = useState<CellRange | null>(null);
+  const [deletingRows, setDeletingRows] = useState(false);
+  const [bulkEditing, setBulkEditing] = useState(false);
   const [addingRow, setAddingRow] = useState(false);
   const connectionName = useConnections(
     (s) => s.profiles.find((p) => p.id === table.connectionId)?.name,
   );
 
+  useEffect(() => setSelection(null), [sql, offset, reloadKey]);
+
   useEffect(() => {
-    setSelectedRows([]);
-    selectionAnchor.current = null;
-  }, [sql, offset, reloadKey]);
+    if (!selection) {
+      setDeletingRows(false);
+      setBulkEditing(false);
+    }
+  }, [selection]);
 
   useEffect(() => {
     if (!columnCache) void loadColumns(table.connectionId);
@@ -434,25 +445,66 @@ export function TableView({ table }: { table: SelectedTable }) {
   /** Rows are added to and deleted from the table the grid is opened on. */
   const rowTarget = targets.find((t) => t?.schema === table.schema && t.table === table.name);
 
-  const selected = page ? selectedRows.map((i) => page.rows[i]).filter((row) => !!row) : [];
-  const canDelete =
-    load.status === "ready" &&
-    selected.length > 0 &&
-    !!rowTarget &&
-    selected.every((row) => rowTarget.key.every((k) => row[k.index] !== null));
+  const bounds = selection && rangeBounds(selection);
+  const selectedRows = bounds && page ? page.rows.slice(bounds.rows[0], bounds.rows[1] + 1) : [];
+  const selectedColumns = bounds
+    ? visibleColumns.slice(bounds.columns[0], bounds.columns[1] + 1)
+    : [];
+  const selectedCellCount = selectedRows.length * selectedColumns.length;
 
-  const deleteSelected = async () => {
+  const keysIn = (target: EditTarget, rows: (string | null)[][]) =>
+    rows.map((row) => target.key.map((k) => ({ column: k.column, value: row[k.index] ?? "" })));
+  const keyedIn = (target: EditTarget | null | undefined, rows: (string | null)[][]) =>
+    !!target && rows.every((row) => target.key.every((k) => row[k.index] !== null));
+
+  const canDelete =
+    load.status === "ready" && selectedRows.length > 0 && keyedIn(rowTarget, selectedRows);
+  const canBulkEdit =
+    load.status === "ready" &&
+    selectedCellCount > 1 &&
+    selectedColumns.every((c) => keyedIn(targets[c.index], selectedRows));
+
+  /** The rows the selection covers, whichever of their columns it spans. */
+  const deleteSelectedRows = async () => {
     if (!rowTarget) return;
     await commands.deleteRows(
       table.connectionId,
       table.schema,
       table.name,
-      selected.map((row) =>
-        rowTarget.key.map((k) => ({ column: k.column, value: row[k.index] ?? "" })),
-      ),
+      keysIn(rowTarget, selectedRows),
     );
     setReloadKey((k) => k + 1);
   };
+
+  /** Each column is updated in the table it comes from. */
+  const bulkEdit = async (value: string | null) => {
+    const cells = selectedColumns.flatMap((c) => {
+      const target = targets[c.index];
+      if (!target) return [];
+      const { schema, table, column } = target;
+      return [{ schema, table, column, keys: keysIn(target, selectedRows) }];
+    });
+    await commands.updateCells(table.connectionId, cells, value);
+    setReloadKey((k) => k + 1);
+  };
+
+  /** ⌘C copies the selected cells as tab-separated lines, which spreadsheets paste as cells. */
+  useEffect(() => {
+    if (selectedCellCount === 0) return;
+    const copy = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key !== "c") return;
+      const focused = document.activeElement;
+      if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement) return;
+      if (focused instanceof HTMLElement && focused.isContentEditable) return;
+      e.preventDefault();
+      const text = selectedRows
+        .map((row) => selectedColumns.map((c) => row[c.index] ?? "").join("\t"))
+        .join("\n");
+      void navigator.clipboard.writeText(text);
+    };
+    document.addEventListener("keydown", copy);
+    return () => document.removeEventListener("keydown", copy);
+  });
 
   /** Enum labels are only known for columns the page shows. */
   const newRowColumns: ColumnInfo[] = (columnCache ?? [])
@@ -478,27 +530,18 @@ export function TableView({ table }: { table: SelectedTable }) {
     setReloadKey((k) => k + 1);
   };
 
-  const selectRow = (rowIndex: number, mode: SelectMode) => {
+  const select = (range: CellRange) => {
     setAddingRow(false);
-    const anchor = selectionAnchor.current;
-    if (mode === "range" && anchor !== null) {
-      const [from, to] = anchor < rowIndex ? [anchor, rowIndex] : [rowIndex, anchor];
-      setSelectedRows(Array.from({ length: to - from + 1 }, (_, i) => from + i));
-      return;
-    }
-    selectionAnchor.current = rowIndex;
-    if (mode !== "toggle") setSelectedRows([rowIndex]);
-    else if (selectedRows.includes(rowIndex))
-      setSelectedRows(selectedRows.filter((r) => r !== rowIndex));
-    else setSelectedRows([...selectedRows, rowIndex]);
+    setSelection(range);
   };
 
   const startAddingRow = () => {
-    setSelectedRows([]);
+    setSelection(null);
     setAddingRow(true);
   };
 
-  const selectedRow = selectedRows.length === 1 ? selectedRows[0] : null;
+  /** The row inspector shows the selected row when the selection covers only one. */
+  const selectedRow = bounds && bounds.rows[0] === bounds.rows[1] ? bounds.rows[0] : null;
   const inspected = selectedRow !== null ? page?.rows[selectedRow] : undefined;
 
   return (
@@ -527,6 +570,38 @@ export function TableView({ table }: { table: SelectedTable }) {
             <PlusIcon />
             Add row
           </ToolbarButton>
+        )}
+        {canBulkEdit && (
+          <div className="relative" onMouseDown={(e) => e.stopPropagation()}>
+            <ToolbarButton onClick={() => setBulkEditing((open) => !open)} active={bulkEditing}>
+              Edit {selectedCellCount} cells
+            </ToolbarButton>
+            {bulkEditing && (
+              <BulkEditPopover
+                count={selectedCellCount}
+                columns={selectedColumns.map((c) => c.info)}
+                initial={selectedRows[0][selectedColumns[0].index]}
+                onSave={bulkEdit}
+                onClose={() => setBulkEditing(false)}
+              />
+            )}
+          </div>
+        )}
+        {canDelete && (
+          <div className="relative" onMouseDown={(e) => e.stopPropagation()}>
+            <ToolbarButton onClick={() => setDeletingRows((open) => !open)} active={deletingRows}>
+              <TrashIcon />
+              {selectedRows.length === 1 ? "Delete row" : `Delete ${selectedRows.length} rows`}
+            </ToolbarButton>
+            {deletingRows && (
+              <DeleteRowsPopover
+                count={selectedRows.length}
+                table={`${table.schema}.${table.name}`}
+                onDelete={deleteSelectedRows}
+                onClose={() => setDeletingRows(false)}
+              />
+            )}
+          </div>
         )}
         <ToolbarButton
           title="Reload"
@@ -634,8 +709,8 @@ export function TableView({ table }: { table: SelectedTable }) {
               onHideColumn={hideColumn}
               onMoveColumn={changeOrder}
               onResizeColumn={resizeColumn}
-              selectedRows={selectedRows}
-              onSelectRow={selectRow}
+              selection={selection}
+              onSelectionChange={select}
             />
           )}
         </div>
@@ -655,8 +730,7 @@ export function TableView({ table }: { table: SelectedTable }) {
                 ? (column, value) => editSqlCell(selectedRow, column, value)
                 : undefined
             }
-            onDelete={canDelete ? deleteSelected : undefined}
-            onClose={() => setSelectedRows([])}
+            onClose={() => setSelection(null)}
           />
         )}
       </div>
@@ -667,18 +741,16 @@ export function TableView({ table }: { table: SelectedTable }) {
             {rowCount === 0 ? "No rows" : `Rows ${offset + 1}–${offset + rowCount}`}
           </span>
         )}
-        {selectedRows.length > 1 ? (
-          <SelectionBar
-            count={selectedRows.length}
-            onDelete={canDelete ? deleteSelected : undefined}
-            onClear={() => setSelectedRows([])}
-          />
+        {selectedCellCount > 1 ? (
+          <span className="text-ink-200 tabular-nums">
+            · {selectedRows.length} × {selectedColumns.length} cells selected, ⌘C to copy
+          </span>
         ) : (
           page &&
           rowCount > 0 && (
             <span className="text-ink-500">
-              · Click a row to inspect it, ⌘ or ⇧-click to select several, double-click a cell to
-              edit it
+              · Click or drag to select cells, click a row number to select the row, double-click a
+              cell to edit it
             </span>
           )
         )}
@@ -729,63 +801,6 @@ function ToolbarButton({
     >
       {children}
     </button>
-  );
-}
-
-function SelectionBar({
-  count,
-  onDelete,
-  onClear,
-}: {
-  count: number;
-  onDelete?: () => Promise<void>;
-  onClear: () => void;
-}) {
-  const [deleting, setDeleting] = useState<"confirm" | "running" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const confirm = async () => {
-    if (!onDelete) return;
-    setDeleting("running");
-    setError(null);
-    try {
-      await onDelete();
-    } catch (e) {
-      setError(String(e));
-      setDeleting(null);
-    }
-  };
-
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="text-ink-200 tabular-nums">· {count} rows selected</span>
-      {onDelete && deleting === null && (
-        <button
-          onClick={() => setDeleting("confirm")}
-          className="flex items-center gap-1 rounded px-2 py-0.5 text-danger-300 hover:bg-danger-950"
-        >
-          <TrashIcon className="size-3" />
-          Delete
-        </button>
-      )}
-      {deleting !== null && (
-        <button
-          onClick={confirm}
-          disabled={deleting === "running"}
-          className="rounded bg-danger-950 px-2 py-0.5 font-medium text-danger-300 hover:text-danger-400 disabled:opacity-40"
-        >
-          {deleting === "running" ? "Deleting…" : `Delete ${count} rows`}
-        </button>
-      )}
-      <button
-        onClick={() => (deleting === "confirm" ? setDeleting(null) : onClear())}
-        disabled={deleting === "running"}
-        className="rounded px-2 py-0.5 text-ink-400 hover:bg-ink-800 disabled:opacity-40"
-      >
-        {deleting === "confirm" ? "Cancel" : "Clear selection"}
-      </button>
-      {error && <span className="truncate text-danger-300" title={error}>{error}</span>}
-    </span>
   );
 }
 
