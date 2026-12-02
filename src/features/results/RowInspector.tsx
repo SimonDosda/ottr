@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ResizablePanel } from "../layout/ResizablePanel";
 import { CellEditor } from "./CellEditor";
-import { CloseIcon, KeyIcon } from "./icons";
+import { CloseIcon, KeyIcon, TrashIcon } from "./icons";
 import { isJsonColumn } from "./json";
 import { JsonView } from "./JsonView";
 import { CellValue, type GridColumn } from "./ResultGrid";
@@ -11,13 +11,32 @@ type Props = {
   row: (string | null)[];
   rowNumber: number;
   onCellEdit?: (column: GridColumn, value: string | null) => Promise<void>;
+  onDelete?: () => Promise<void>;
   onClose: () => void;
 };
 
-export function RowInspector({ columns, row, rowNumber, onCellEdit, onClose }: Props) {
+export function RowInspector({ columns, row, rowNumber, onCellEdit, onDelete, onClose }: Props) {
   const [editing, setEditing] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState<"confirm" | "running" | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  useEffect(() => setEditing(null), [row]);
+  useEffect(() => {
+    setEditing(null);
+    setDeleting(null);
+    setDeleteError(null);
+  }, [row]);
+
+  const deleteRow = async () => {
+    if (!onDelete) return;
+    setDeleting("running");
+    setDeleteError(null);
+    try {
+      await onDelete();
+    } catch (e) {
+      setDeleteError(String(e));
+      setDeleting(null);
+    }
+  };
 
   return (
     <ResizablePanel
@@ -29,9 +48,36 @@ export function RowInspector({ columns, row, rowNumber, onCellEdit, onClose }: P
       className="flex flex-col border-l border-ink-800 bg-ink-900/50"
     >
       <header className="flex items-center justify-between px-4 py-3">
-        <span className="font-medium text-ink-100">
+        <span className="flex-1 font-medium text-ink-100">
           Row <span className="font-mono tabular-nums">{rowNumber}</span>
         </span>
+        {onDelete && deleting === null && (
+          <button
+            title="Delete row"
+            onClick={() => setDeleting("confirm")}
+            className="rounded p-1.5 text-ink-500 hover:bg-danger-950 hover:text-danger-300"
+          >
+            <TrashIcon className="size-3.5" />
+          </button>
+        )}
+        {deleting !== null && (
+          <>
+            <button
+              onClick={() => setDeleting(null)}
+              disabled={deleting === "running"}
+              className="rounded px-2 py-0.5 text-xs text-ink-400 hover:bg-ink-800 disabled:opacity-40"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={deleteRow}
+              disabled={deleting === "running"}
+              className="rounded bg-danger-950 px-2 py-0.5 text-xs font-medium text-danger-300 hover:text-danger-400 disabled:opacity-40"
+            >
+              {deleting === "running" ? "Deleting…" : "Delete row"}
+            </button>
+          </>
+        )}
         <button
           title="Close"
           onClick={onClose}
@@ -40,6 +86,11 @@ export function RowInspector({ columns, row, rowNumber, onCellEdit, onClose }: P
           <CloseIcon className="size-3" />
         </button>
       </header>
+      {deleteError && (
+        <p className="mx-4 mb-2 rounded bg-danger-950 px-2 py-1 text-xs whitespace-pre-wrap text-danger-300">
+          {deleteError}
+        </p>
+      )}
       <dl className="flex-1 overflow-y-auto px-4">
         {columns.map((column) => {
           const { info, index, foreignKeys, rowKey } = column;

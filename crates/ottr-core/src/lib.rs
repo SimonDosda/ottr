@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use error::AppResult;
 use pg::browse::{self, PageRequest, TablePage};
-use pg::edit::{self, CellUpdate};
+use pg::edit::{self, CellUpdate, ColumnValue, KeyValue};
 use pg::introspect::{self, TableColumn, TableInfo};
 use pg::layout::{self, SavedLayout};
 use pg::sql::TextRow;
@@ -128,6 +128,28 @@ impl Backend {
     ) -> AppResult<TextRow> {
         let client = self.sessions.client(connection_id)?;
         edit::update_cell(&client, schema, table, &update).await
+    }
+
+    pub async fn delete_row(
+        &self,
+        connection_id: &str,
+        schema: &str,
+        table: &str,
+        key: Vec<KeyValue>,
+    ) -> AppResult<()> {
+        let client = self.sessions.client(connection_id)?;
+        edit::delete_row(&client, schema, table, &key).await
+    }
+
+    pub async fn insert_row(
+        &self,
+        connection_id: &str,
+        schema: &str,
+        table: &str,
+        values: Vec<ColumnValue>,
+    ) -> AppResult<TextRow> {
+        let client = self.sessions.client(connection_id)?;
+        edit::insert_row(&client, schema, table, &values).await
     }
 
     pub fn list_views(&self, connection_id: &str) -> AppResult<Vec<SavedView>> {

@@ -1,7 +1,7 @@
 use ottr_core::Backend;
 use ottr_core::error::AppResult;
 use ottr_core::pg::browse::{PageRequest, TablePage};
-use ottr_core::pg::edit::CellUpdate;
+use ottr_core::pg::edit::{CellUpdate, ColumnValue, KeyValue};
 use ottr_core::pg::introspect::{TableColumn, TableInfo};
 use ottr_core::pg::layout::SavedLayout;
 use ottr_core::pg::sql::TextRow;
@@ -61,5 +61,32 @@ pub async fn update_cell(
 ) -> AppResult<TextRow> {
     backend
         .update_cell(&connection_id, &schema, &table, update)
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn delete_row(
+    backend: State<'_, Backend>,
+    connection_id: String,
+    schema: String,
+    table: String,
+    key: Vec<KeyValue>,
+) -> AppResult<()> {
+    backend.delete_row(&connection_id, &schema, &table, key).await
+}
+
+/// Columns left out get their default.
+#[tauri::command]
+#[specta::specta]
+pub async fn insert_row(
+    backend: State<'_, Backend>,
+    connection_id: String,
+    schema: String,
+    table: String,
+    values: Vec<ColumnValue>,
+) -> AppResult<TextRow> {
+    backend
+        .insert_row(&connection_id, &schema, &table, values)
         .await
 }

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   commands,
+  type ColumnInfo,
   type ColumnRef,
+  type ColumnValue_Deserialize,
   type ColumnWidth,
   type Filter,
   type FilterOperator,
@@ -13,8 +15,9 @@ import {
 import { useConnections } from "../../stores/connections";
 import { useExplorer, type SelectedTable } from "../../stores/explorer";
 import { OtterLoader } from "../layout/OtterLoader";
-import { ArrowDownIcon, CloseIcon, CodeIcon, FunnelIcon, ReloadIcon } from "../results/icons";
+import { ArrowDownIcon, CloseIcon, CodeIcon, FunnelIcon, PlusIcon, ReloadIcon } from "../results/icons";
 import { isColumn, ResultGrid, type GridColumn } from "../results/ResultGrid";
+import { NewRowForm } from "../results/NewRowForm";
 import { RowInspector } from "../results/RowInspector";
 import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
@@ -174,6 +177,7 @@ export function TableView({ table }: { table: SelectedTable }) {
   /** The SQL the shown page was read with, which its columns match. */
   const [pageSql, setPageSql] = useState<string | null>(null);
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
+  const [addingRow, setAddingRow] = useState(false);
   const connectionName = useConnections(
     (s) => s.profiles.find((p) => p.id === table.connectionId)?.name,
   );
@@ -422,6 +426,54 @@ export function TableView({ table }: { table: SelectedTable }) {
     );
   };
 
+  /** Rows are added to and deleted from the table the grid is opened on. */
+  const rowTarget = targets.find((t) => t?.schema === table.schema && t.table === table.name);
+
+  const deleteRow = async (row: (string | null)[]) => {
+    if (!rowTarget) return;
+    await commands.deleteRow(
+      table.connectionId,
+      table.schema,
+      table.name,
+      rowTarget.key.map((k) => ({ column: k.column, value: row[k.index] ?? "" })),
+    );
+    setReloadKey((k) => k + 1);
+  };
+
+  /** Enum labels are only known for columns the page shows. */
+  const newRowColumns: ColumnInfo[] = (columnCache ?? [])
+    .filter((c) => c.schema === table.schema && c.table === table.name)
+    .map((c) => ({
+      name: c.name,
+      dataType: c.dataType,
+      isPrimaryKey: c.isPrimaryKey,
+      enumValues:
+        page?.columns.find((_, i) => {
+          const origin = page.origins[i];
+          return (
+            origin?.schema === table.schema &&
+            origin.table === table.name &&
+            origin.column === c.name
+          );
+        })?.enumValues ?? null,
+    }));
+
+  const insertRow = async (values: ColumnValue_Deserialize[]) => {
+    await commands.insertRow(table.connectionId, table.schema, table.name, values);
+    setAddingRow(false);
+    setReloadKey((k) => k + 1);
+  };
+
+  const selectRow = (rowIndex: number) => {
+    setAddingRow(false);
+    setSelectedRow(rowIndex);
+  };
+
+  const startAddingRow = () => {
+    setSelectedRow(null);
+    setAddingRow(true);
+  };
+
   const inspected = selectedRow !== null ? page?.rows[selectedRow] : undefined;
 
   return (
@@ -445,6 +497,12 @@ export function TableView({ table }: { table: SelectedTable }) {
           <CodeIcon />
           SQL
         </ToolbarButton>
+        {newRowColumns.length > 0 && (
+          <ToolbarButton onClick={startAddingRow} active={addingRow}>
+            <PlusIcon />
+            Add row
+          </ToolbarButton>
+        )}
         <ToolbarButton
           title="Reload"
           onClick={() => setReloadKey((k) => k + 1)}
@@ -552,11 +610,17 @@ export function TableView({ table }: { table: SelectedTable }) {
               onMoveColumn={changeOrder}
               onResizeColumn={resizeColumn}
               selectedRow={selectedRow}
-              onSelectRow={setSelectedRow}
+              onSelectRow={selectRow}
             />
           )}
         </div>
-        {inspected && selectedRow !== null && (
+        {addingRow ? (
+          <NewRowForm
+            columns={newRowColumns}
+            onInsert={insertRow}
+            onClose={() => setAddingRow(false)}
+          />
+        ) : inspected && selectedRow !== null && (
           <RowInspector
             columns={visibleColumns}
             row={inspected}
@@ -564,6 +628,12 @@ export function TableView({ table }: { table: SelectedTable }) {
             onCellEdit={
               load.status === "ready"
                 ? (column, value) => editSqlCell(selectedRow, column, value)
+                : undefined
+            }
+            onDelete={
+              load.status === "ready" &&
+              rowTarget?.key.every((k) => inspected[k.index] !== null)
+                ? () => deleteRow(inspected)
                 : undefined
             }
             onClose={() => setSelectedRow(null)}

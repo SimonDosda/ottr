@@ -19,6 +19,9 @@ export const commands = {
 	/**  The SQL a view saved with a layout instead of SQL stands for. */
 	savedLayoutSql: (connectionId: string, schema: string, table: string, layout: SavedLayout_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("saved_layout_sql", { connectionId, schema, table, layout }, options),
 	updateCell: (connectionId: string, schema: string, table: string, update: CellUpdate_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("update_cell", { connectionId, schema, table, update }, options),
+	deleteRow: (connectionId: string, schema: string, table: string, key: KeyValue[], options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_row", { connectionId, schema, table, key }, options),
+	/**  Columns left out get their default. */
+	insertRow: (connectionId: string, schema: string, table: string, values: ColumnValue_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("insert_row", { connectionId, schema, table, values }, options),
 	listViews: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedView_Serialize[]>("list_views", { connectionId }, options),
 	saveView: (view: SavedView_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_view", { view }, options),
 	deleteView: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_view", { id }, options),
@@ -80,6 +83,18 @@ export type ColumnRef_Serialize = {
 	column: string,
 	/**  Path of the expansion the column comes from, empty for the table's own columns. */
 	path: string[],
+};
+
+export type ColumnValue = ColumnValue_Serialize | ColumnValue_Deserialize;
+
+export type ColumnValue_Deserialize = {
+	column: string,
+	value?: string | null,
+};
+
+export type ColumnValue_Serialize = {
+	column: string,
+	value: string | null,
 };
 
 export type ColumnWidth = ColumnWidth_Serialize | ColumnWidth_Deserialize;

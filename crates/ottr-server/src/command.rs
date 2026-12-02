@@ -1,7 +1,7 @@
 use ottr_core::Backend;
 use ottr_core::error::AppResult;
 use ottr_core::pg::browse::PageRequest;
-use ottr_core::pg::edit::CellUpdate;
+use ottr_core::pg::edit::{CellUpdate, ColumnValue, KeyValue};
 use ottr_core::pg::layout::SavedLayout;
 use ottr_core::storage::profiles::ConnectionProfile;
 use ottr_core::storage::views::SavedView;
@@ -59,6 +59,20 @@ pub enum Command {
         update: CellUpdate,
     },
     #[serde(rename_all = "camelCase")]
+    DeleteRow {
+        connection_id: String,
+        schema: String,
+        table: String,
+        key: Vec<KeyValue>,
+    },
+    #[serde(rename_all = "camelCase")]
+    InsertRow {
+        connection_id: String,
+        schema: String,
+        table: String,
+        values: Vec<ColumnValue>,
+    },
+    #[serde(rename_all = "camelCase")]
     ListViews {
         connection_id: String,
     },
@@ -111,6 +125,26 @@ impl Command {
             } => json(
                 backend
                     .update_cell(&connection_id, &schema, &table, update)
+                    .await?,
+            ),
+            Command::DeleteRow {
+                connection_id,
+                schema,
+                table,
+                key,
+            } => json(
+                backend
+                    .delete_row(&connection_id, &schema, &table, key)
+                    .await?,
+            ),
+            Command::InsertRow {
+                connection_id,
+                schema,
+                table,
+                values,
+            } => json(
+                backend
+                    .insert_row(&connection_id, &schema, &table, values)
                     .await?,
             ),
             Command::ListViews { connection_id } => json(backend.list_views(&connection_id)?),

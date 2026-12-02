@@ -21,6 +21,13 @@ pub struct KeyValue {
     pub value: String,
 }
 
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ColumnValue {
+    pub column: String,
+    pub value: Option<String>,
+}
+
 /// The row is found by its full primary key, so at most one row changes.
 /// Returns the updated row as Postgres stored it, in the same text form as table pages.
 pub async fn update_cell(
@@ -31,11 +38,76 @@ pub async fn update_cell(
 ) -> AppResult<TextRow> {
     let columns = table_columns(client, schema, table).await?;
     let sql = update_sql(schema, table, &columns, update)?;
-    text_rows(client, &sql)
+    first_row(client, &sql).await
+}
+
+/// The row is found by its full primary key, so at most one row is deleted.
+pub async fn delete_row(
+    client: &Client,
+    schema: &str,
+    table: &str,
+    key: &[KeyValue],
+) -> AppResult<()> {
+    let columns = table_columns(client, schema, table).await?;
+    let sql = delete_sql(schema, table, &columns, key)?;
+    first_row(client, &sql).await.map(drop)
+}
+
+/// Columns left out get their default. Returns the inserted row as Postgres stored it.
+pub async fn insert_row(
+    client: &Client,
+    schema: &str,
+    table: &str,
+    values: &[ColumnValue],
+) -> AppResult<TextRow> {
+    let columns = table_columns(client, schema, table).await?;
+    let sql = insert_sql(schema, table, &columns, values)?;
+    first_row(client, &sql).await
+}
+
+async fn first_row(client: &Client, sql: &str) -> AppResult<TextRow> {
+    text_rows(client, sql)
         .await?
         .into_iter()
         .next()
         .ok_or(AppError::RowNotFound)
+}
+
+fn check_column(columns: &[ColumnInfo], name: &str) -> AppResult<()> {
+    if columns.iter().any(|c| c.name == name) {
+        Ok(())
+    } else {
+        Err(AppError::UnknownColumn(name.to_owned()))
+    }
+}
+
+fn literal(value: Option<&str>) -> String {
+    value.map_or("NULL".to_owned(), quote_literal)
+}
+
+fn qualified(schema: &str, table: &str) -> String {
+    format!("{}.{}", quote_ident(schema), quote_ident(table))
+}
+
+/// The `WHERE` condition matching a row by its full primary key.
+fn key_condition(columns: &[ColumnInfo], key: &[KeyValue]) -> AppResult<String> {
+    let mut primary_key: Vec<&str> = columns
+        .iter()
+        .filter(|c| c.is_primary_key)
+        .map(|c| c.name.as_str())
+        .collect();
+    let mut key_columns: Vec<&str> = key.iter().map(|k| k.column.as_str()).collect();
+    primary_key.sort_unstable();
+    key_columns.sort_unstable();
+    if primary_key.is_empty() || primary_key != key_columns {
+        return Err(AppError::NoPrimaryKey);
+    }
+
+    Ok(key
+        .iter()
+        .map(|k| format!("{} = {}", quote_ident(&k.column), quote_literal(&k.value)))
+        .collect::<Vec<_>>()
+        .join(" AND "))
 }
 
 fn update_sql(
@@ -44,36 +116,48 @@ fn update_sql(
     columns: &[ColumnInfo],
     update: &CellUpdate,
 ) -> AppResult<String> {
-    if !columns.iter().any(|c| c.name == update.column) {
-        return Err(AppError::UnknownColumn(update.column.clone()));
-    }
-
-    let mut primary_key: Vec<&str> = columns
-        .iter()
-        .filter(|c| c.is_primary_key)
-        .map(|c| c.name.as_str())
-        .collect();
-    let mut key_columns: Vec<&str> = update.key.iter().map(|k| k.column.as_str()).collect();
-    primary_key.sort_unstable();
-    key_columns.sort_unstable();
-    if primary_key.is_empty() || primary_key != key_columns {
-        return Err(AppError::NoPrimaryKey);
-    }
-
-    let value = update.value.as_deref().map_or("NULL".to_owned(), quote_literal);
-    let conditions: Vec<String> = update
-        .key
-        .iter()
-        .map(|k| format!("{} = {}", quote_ident(&k.column), quote_literal(&k.value)))
-        .collect();
-
+    check_column(columns, &update.column)?;
     Ok(format!(
-        "UPDATE {}.{} SET {} = {} WHERE {} RETURNING *",
-        quote_ident(schema),
-        quote_ident(table),
+        "UPDATE {} SET {} = {} WHERE {} RETURNING *",
+        qualified(schema, table),
         quote_ident(&update.column),
-        value,
-        conditions.join(" AND ")
+        literal(update.value.as_deref()),
+        key_condition(columns, &update.key)?
+    ))
+}
+
+fn delete_sql(
+    schema: &str,
+    table: &str,
+    columns: &[ColumnInfo],
+    key: &[KeyValue],
+) -> AppResult<String> {
+    Ok(format!(
+        "DELETE FROM {} WHERE {} RETURNING 1",
+        qualified(schema, table),
+        key_condition(columns, key)?
+    ))
+}
+
+fn insert_sql(
+    schema: &str,
+    table: &str,
+    columns: &[ColumnInfo],
+    values: &[ColumnValue],
+) -> AppResult<String> {
+    if values.is_empty() {
+        return Ok(format!("INSERT INTO {} DEFAULT VALUES RETURNING *", qualified(schema, table)));
+    }
+    for value in values {
+        check_column(columns, &value.column)?;
+    }
+    let names: Vec<String> = values.iter().map(|v| quote_ident(&v.column)).collect();
+    let literals: Vec<String> = values.iter().map(|v| literal(v.value.as_deref())).collect();
+    Ok(format!(
+        "INSERT INTO {} ({}) VALUES ({}) RETURNING *",
+        qualified(schema, table),
+        names.join(", "),
+        literals.join(", ")
     ))
 }
 
@@ -143,5 +227,45 @@ mod tests {
         let columns = [column("id", true)];
         let request = update(vec![key("id", "1")], "nope", Some("x"));
         assert!(matches!(update_sql("s", "t", &columns, &request), Err(AppError::UnknownColumn(_))));
+    }
+
+    #[test]
+    fn deletes_by_primary_key() {
+        let columns = [column("id", true), column("name", false)];
+        let sql = delete_sql("s", "t", &columns, &[key("id", "1")]).unwrap();
+        assert_eq!(sql, r#"DELETE FROM "s"."t" WHERE "id" = '1' RETURNING 1"#);
+
+        let not_key = [key("name", "x")];
+        assert!(matches!(delete_sql("s", "t", &columns, &not_key), Err(AppError::NoPrimaryKey)));
+    }
+
+    fn value(column: &str, value: Option<&str>) -> ColumnValue {
+        ColumnValue { column: column.into(), value: value.map(Into::into) }
+    }
+
+    #[test]
+    fn inserts_given_columns() {
+        let columns = [column("id", true), column("name", false), column("note", false)];
+        let sql =
+            insert_sql("s", "t", &columns, &[value("name", Some("it's")), value("note", None)])
+                .unwrap();
+        assert_eq!(
+            sql,
+            r#"INSERT INTO "s"."t" ("name", "note") VALUES ('it''s', NULL) RETURNING *"#
+        );
+    }
+
+    #[test]
+    fn inserts_defaults_only() {
+        let columns = [column("id", true)];
+        let sql = insert_sql("s", "t", &columns, &[]).unwrap();
+        assert_eq!(sql, r#"INSERT INTO "s"."t" DEFAULT VALUES RETURNING *"#);
+    }
+
+    #[test]
+    fn rejects_inserting_unknown_columns() {
+        let columns = [column("id", true)];
+        let request = [value("nope", Some("x"))];
+        assert!(matches!(insert_sql("s", "t", &columns, &request), Err(AppError::UnknownColumn(_))));
     }
 }
