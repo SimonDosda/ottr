@@ -89,8 +89,9 @@ Releases are built by [`.github/workflows/release.yml`](.github/workflows/releas
    git tag v0.2.0 && git push origin main v0.2.0
    ```
 
-3. The workflow builds the macOS (Apple Silicon and Intel), Windows and Linux installers and attaches them to a **draft** GitHub release named after the version, with the signed update files and the `latest.json` the app checks for updates. Signing needs the `TAURI_SIGNING_PRIVATE_KEY` repository secret, the private key matching the `pubkey` in `src-tauri/tauri.conf.json`. Without that key, installed apps cannot update.
-4. Check the draft on GitHub, edit the notes and publish it. Installed apps and the install script only see a release once it is published.
+3. The workflow builds the macOS (Apple Silicon and Intel), Windows and Linux installers, with the signed update files and the `latest.json` the app checks for updates, and the VS Code extension for each platform. Once every build is done, it publishes the GitHub release and the extension on the Marketplace. Signing needs the `TAURI_SIGNING_PRIVATE_KEY` repository secret, the private key matching the `pubkey` in `src-tauri/tauri.conf.json`. Without that key, installed apps cannot update.
+
+The macOS builds run on a self-hosted runner labelled `ottr-mac`, because GitHub's macOS runners are often unavailable. It is set up in `~/actions-runner` on the maintainer's Mac, which must be on when a release is tagged; until then the macOS jobs wait. `./svc.sh status` in that folder shows whether it runs. Workflows from forks' pull requests need approval, so they cannot run on it.
 
 ## Project structure
 
