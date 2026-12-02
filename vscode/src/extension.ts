@@ -9,11 +9,23 @@ type Message =
   | { type: "invoke"; id: number; cmd: string; args?: unknown }
   | { type: "openUrl"; url: string };
 
-/** Follows VS Code's theme, since the app is light or dark after `color-scheme`. */
+/**
+ * Follows VS Code's theme, which it marks with a class on `body`, instead of the system's. The
+ * build turns the app's `light-dark()` colors into a pair of `--lightningcss-*` variables, which
+ * it switches on `prefers-color-scheme`.
+ */
 const THEME_CSS = `
   body { padding: 0; }
-  body.vscode-dark, body.vscode-high-contrast { color-scheme: dark; }
-  body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
+  :root:has(body.vscode-dark), :root:has(body.vscode-high-contrast) {
+    color-scheme: dark;
+    --lightningcss-light: ;
+    --lightningcss-dark: initial;
+  }
+  :root:has(body.vscode-light), :root:has(body.vscode-high-contrast-light) {
+    color-scheme: light;
+    --lightningcss-light: initial;
+    --lightningcss-dark: ;
+  }
 `;
 
 export function activate(context: vscode.ExtensionContext) {
