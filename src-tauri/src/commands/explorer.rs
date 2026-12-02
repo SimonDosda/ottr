@@ -64,16 +64,17 @@ pub async fn update_cell(
         .await
 }
 
+/// Returns how many rows were deleted, fewer when some were already gone.
 #[tauri::command]
 #[specta::specta]
-pub async fn delete_row(
+pub async fn delete_rows(
     backend: State<'_, Backend>,
     connection_id: String,
     schema: String,
     table: String,
-    key: Vec<KeyValue>,
-) -> AppResult<()> {
-    backend.delete_row(&connection_id, &schema, &table, key).await
+    keys: Vec<Vec<KeyValue>>,
+) -> AppResult<u32> {
+    backend.delete_rows(&connection_id, &schema, &table, keys).await
 }
 
 /// Columns left out get their default.

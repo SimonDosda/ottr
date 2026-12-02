@@ -59,11 +59,11 @@ pub enum Command {
         update: CellUpdate,
     },
     #[serde(rename_all = "camelCase")]
-    DeleteRow {
+    DeleteRows {
         connection_id: String,
         schema: String,
         table: String,
-        key: Vec<KeyValue>,
+        keys: Vec<Vec<KeyValue>>,
     },
     #[serde(rename_all = "camelCase")]
     InsertRow {
@@ -127,14 +127,14 @@ impl Command {
                     .update_cell(&connection_id, &schema, &table, update)
                     .await?,
             ),
-            Command::DeleteRow {
+            Command::DeleteRows {
                 connection_id,
                 schema,
                 table,
-                key,
+                keys,
             } => json(
                 backend
-                    .delete_row(&connection_id, &schema, &table, key)
+                    .delete_rows(&connection_id, &schema, &table, keys)
                     .await?,
             ),
             Command::InsertRow {

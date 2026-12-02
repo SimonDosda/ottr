@@ -41,16 +41,23 @@ pub async fn update_cell(
     first_row(client, &sql).await
 }
 
-/// The row is found by its full primary key, so at most one row is deleted.
-pub async fn delete_row(
+/// Each row is found by its full primary key, and all are deleted in one statement, so either
+/// all of them or none are. Returns how many were deleted, fewer when some were already gone.
+pub async fn delete_rows(
     client: &Client,
     schema: &str,
     table: &str,
-    key: &[KeyValue],
-) -> AppResult<()> {
+    keys: &[Vec<KeyValue>],
+) -> AppResult<u32> {
+    if keys.is_empty() {
+        return Ok(0);
+    }
     let columns = table_columns(client, schema, table).await?;
-    let sql = delete_sql(schema, table, &columns, key)?;
-    first_row(client, &sql).await.map(drop)
+    let sql = delete_sql(schema, table, &columns, keys)?;
+    match text_rows(client, &sql).await?.len() {
+        0 => Err(AppError::RowNotFound),
+        deleted => Ok(deleted as u32),
+    }
 }
 
 /// Columns left out get their default. Returns the inserted row as Postgres stored it.
@@ -130,12 +137,16 @@ fn delete_sql(
     schema: &str,
     table: &str,
     columns: &[ColumnInfo],
-    key: &[KeyValue],
+    keys: &[Vec<KeyValue>],
 ) -> AppResult<String> {
+    let conditions = keys
+        .iter()
+        .map(|key| key_condition(columns, key).map(|condition| format!("({condition})")))
+        .collect::<AppResult<Vec<_>>>()?;
     Ok(format!(
         "DELETE FROM {} WHERE {} RETURNING 1",
         qualified(schema, table),
-        key_condition(columns, key)?
+        conditions.join(" OR ")
     ))
 }
 
@@ -232,11 +243,22 @@ mod tests {
     #[test]
     fn deletes_by_primary_key() {
         let columns = [column("id", true), column("name", false)];
-        let sql = delete_sql("s", "t", &columns, &[key("id", "1")]).unwrap();
-        assert_eq!(sql, r#"DELETE FROM "s"."t" WHERE "id" = '1' RETURNING 1"#);
+        let sql = delete_sql("s", "t", &columns, &[vec![key("id", "1")]]).unwrap();
+        assert_eq!(sql, r#"DELETE FROM "s"."t" WHERE ("id" = '1') RETURNING 1"#);
 
-        let not_key = [key("name", "x")];
+        let not_key = [vec![key("id", "1")], vec![key("name", "x")]];
         assert!(matches!(delete_sql("s", "t", &columns, &not_key), Err(AppError::NoPrimaryKey)));
+    }
+
+    #[test]
+    fn deletes_several_rows_by_composite_key() {
+        let columns = [column("a", true), column("b", true)];
+        let keys = [vec![key("a", "1"), key("b", "2")], vec![key("a", "3"), key("b", "4")]];
+        let sql = delete_sql("s", "t", &columns, &keys).unwrap();
+        assert_eq!(
+            sql,
+            r#"DELETE FROM "s"."t" WHERE ("a" = '1' AND "b" = '2') OR ("a" = '3' AND "b" = '4') RETURNING 1"#
+        );
     }
 
     fn value(column: &str, value: Option<&str>) -> ColumnValue {

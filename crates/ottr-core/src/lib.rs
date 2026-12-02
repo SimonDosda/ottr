@@ -130,15 +130,15 @@ impl Backend {
         edit::update_cell(&client, schema, table, &update).await
     }
 
-    pub async fn delete_row(
+    pub async fn delete_rows(
         &self,
         connection_id: &str,
         schema: &str,
         table: &str,
-        key: Vec<KeyValue>,
-    ) -> AppResult<()> {
+        keys: Vec<Vec<KeyValue>>,
+    ) -> AppResult<u32> {
         let client = self.sessions.client(connection_id)?;
-        edit::delete_row(&client, schema, table, &key).await
+        edit::delete_rows(&client, schema, table, &keys).await
     }
 
     pub async fn insert_row(

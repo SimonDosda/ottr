@@ -15,8 +15,8 @@ import {
 import { useConnections } from "../../stores/connections";
 import { useExplorer, type SelectedTable } from "../../stores/explorer";
 import { OtterLoader } from "../layout/OtterLoader";
-import { ArrowDownIcon, CloseIcon, CodeIcon, FunnelIcon, PlusIcon, ReloadIcon } from "../results/icons";
-import { isColumn, ResultGrid, type GridColumn } from "../results/ResultGrid";
+import { ArrowDownIcon, CloseIcon, CodeIcon, FunnelIcon, PlusIcon, ReloadIcon, TrashIcon } from "../results/icons";
+import { isColumn, ResultGrid, type GridColumn, type SelectMode } from "../results/ResultGrid";
 import { NewRowForm } from "../results/NewRowForm";
 import { RowInspector } from "../results/RowInspector";
 import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
@@ -176,13 +176,18 @@ export function TableView({ table }: { table: SelectedTable }) {
   const [editError, setEditError] = useState<string | null>(null);
   /** The SQL the shown page was read with, which its columns match. */
   const [pageSql, setPageSql] = useState<string | null>(null);
-  const [selectedRow, setSelectedRow] = useState<number | null>(null);
+  const [selectedRows, setSelectedRows] = useState<number[]>([]);
+  /** The row a Shift-click selects from. */
+  const selectionAnchor = useRef<number | null>(null);
   const [addingRow, setAddingRow] = useState(false);
   const connectionName = useConnections(
     (s) => s.profiles.find((p) => p.id === table.connectionId)?.name,
   );
 
-  useEffect(() => setSelectedRow(null), [sql, offset, reloadKey]);
+  useEffect(() => {
+    setSelectedRows([]);
+    selectionAnchor.current = null;
+  }, [sql, offset, reloadKey]);
 
   useEffect(() => {
     if (!columnCache) void loadColumns(table.connectionId);
@@ -429,13 +434,22 @@ export function TableView({ table }: { table: SelectedTable }) {
   /** Rows are added to and deleted from the table the grid is opened on. */
   const rowTarget = targets.find((t) => t?.schema === table.schema && t.table === table.name);
 
-  const deleteRow = async (row: (string | null)[]) => {
+  const selected = page ? selectedRows.map((i) => page.rows[i]).filter((row) => !!row) : [];
+  const canDelete =
+    load.status === "ready" &&
+    selected.length > 0 &&
+    !!rowTarget &&
+    selected.every((row) => rowTarget.key.every((k) => row[k.index] !== null));
+
+  const deleteSelected = async () => {
     if (!rowTarget) return;
-    await commands.deleteRow(
+    await commands.deleteRows(
       table.connectionId,
       table.schema,
       table.name,
-      rowTarget.key.map((k) => ({ column: k.column, value: row[k.index] ?? "" })),
+      selected.map((row) =>
+        rowTarget.key.map((k) => ({ column: k.column, value: row[k.index] ?? "" })),
+      ),
     );
     setReloadKey((k) => k + 1);
   };
@@ -464,16 +478,27 @@ export function TableView({ table }: { table: SelectedTable }) {
     setReloadKey((k) => k + 1);
   };
 
-  const selectRow = (rowIndex: number) => {
+  const selectRow = (rowIndex: number, mode: SelectMode) => {
     setAddingRow(false);
-    setSelectedRow(rowIndex);
+    const anchor = selectionAnchor.current;
+    if (mode === "range" && anchor !== null) {
+      const [from, to] = anchor < rowIndex ? [anchor, rowIndex] : [rowIndex, anchor];
+      setSelectedRows(Array.from({ length: to - from + 1 }, (_, i) => from + i));
+      return;
+    }
+    selectionAnchor.current = rowIndex;
+    if (mode !== "toggle") setSelectedRows([rowIndex]);
+    else if (selectedRows.includes(rowIndex))
+      setSelectedRows(selectedRows.filter((r) => r !== rowIndex));
+    else setSelectedRows([...selectedRows, rowIndex]);
   };
 
   const startAddingRow = () => {
-    setSelectedRow(null);
+    setSelectedRows([]);
     setAddingRow(true);
   };
 
+  const selectedRow = selectedRows.length === 1 ? selectedRows[0] : null;
   const inspected = selectedRow !== null ? page?.rows[selectedRow] : undefined;
 
   return (
@@ -609,7 +634,7 @@ export function TableView({ table }: { table: SelectedTable }) {
               onHideColumn={hideColumn}
               onMoveColumn={changeOrder}
               onResizeColumn={resizeColumn}
-              selectedRow={selectedRow}
+              selectedRows={selectedRows}
               onSelectRow={selectRow}
             />
           )}
@@ -630,13 +655,8 @@ export function TableView({ table }: { table: SelectedTable }) {
                 ? (column, value) => editSqlCell(selectedRow, column, value)
                 : undefined
             }
-            onDelete={
-              load.status === "ready" &&
-              rowTarget?.key.every((k) => inspected[k.index] !== null)
-                ? () => deleteRow(inspected)
-                : undefined
-            }
-            onClose={() => setSelectedRow(null)}
+            onDelete={canDelete ? deleteSelected : undefined}
+            onClose={() => setSelectedRows([])}
           />
         )}
       </div>
@@ -647,8 +667,20 @@ export function TableView({ table }: { table: SelectedTable }) {
             {rowCount === 0 ? "No rows" : `Rows ${offset + 1}–${offset + rowCount}`}
           </span>
         )}
-        {page && rowCount > 0 && (
-          <span className="text-ink-500">· Click a row to inspect it, double-click a cell to edit it</span>
+        {selectedRows.length > 1 ? (
+          <SelectionBar
+            count={selectedRows.length}
+            onDelete={canDelete ? deleteSelected : undefined}
+            onClear={() => setSelectedRows([])}
+          />
+        ) : (
+          page &&
+          rowCount > 0 && (
+            <span className="text-ink-500">
+              · Click a row to inspect it, ⌘ or ⇧-click to select several, double-click a cell to
+              edit it
+            </span>
+          )
         )}
         <div className="flex-1" />
         <ToolbarButton
@@ -697,6 +729,63 @@ function ToolbarButton({
     >
       {children}
     </button>
+  );
+}
+
+function SelectionBar({
+  count,
+  onDelete,
+  onClear,
+}: {
+  count: number;
+  onDelete?: () => Promise<void>;
+  onClear: () => void;
+}) {
+  const [deleting, setDeleting] = useState<"confirm" | "running" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const confirm = async () => {
+    if (!onDelete) return;
+    setDeleting("running");
+    setError(null);
+    try {
+      await onDelete();
+    } catch (e) {
+      setError(String(e));
+      setDeleting(null);
+    }
+  };
+
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="text-ink-200 tabular-nums">· {count} rows selected</span>
+      {onDelete && deleting === null && (
+        <button
+          onClick={() => setDeleting("confirm")}
+          className="flex items-center gap-1 rounded px-2 py-0.5 text-danger-300 hover:bg-danger-950"
+        >
+          <TrashIcon className="size-3" />
+          Delete
+        </button>
+      )}
+      {deleting !== null && (
+        <button
+          onClick={confirm}
+          disabled={deleting === "running"}
+          className="rounded bg-danger-950 px-2 py-0.5 font-medium text-danger-300 hover:text-danger-400 disabled:opacity-40"
+        >
+          {deleting === "running" ? "Deleting…" : `Delete ${count} rows`}
+        </button>
+      )}
+      <button
+        onClick={() => (deleting === "confirm" ? setDeleting(null) : onClear())}
+        disabled={deleting === "running"}
+        className="rounded px-2 py-0.5 text-ink-400 hover:bg-ink-800 disabled:opacity-40"
+      >
+        {deleting === "confirm" ? "Cancel" : "Clear selection"}
+      </button>
+      {error && <span className="truncate text-danger-300" title={error}>{error}</span>}
+    </span>
   );
 }
 

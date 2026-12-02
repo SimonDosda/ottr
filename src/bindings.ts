@@ -19,7 +19,8 @@ export const commands = {
 	/**  The SQL a view saved with a layout instead of SQL stands for. */
 	savedLayoutSql: (connectionId: string, schema: string, table: string, layout: SavedLayout_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("saved_layout_sql", { connectionId, schema, table, layout }, options),
 	updateCell: (connectionId: string, schema: string, table: string, update: CellUpdate_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("update_cell", { connectionId, schema, table, update }, options),
-	deleteRow: (connectionId: string, schema: string, table: string, key: KeyValue[], options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_row", { connectionId, schema, table, key }, options),
+	/**  Returns how many rows were deleted, fewer when some were already gone. */
+	deleteRows: (connectionId: string, schema: string, table: string, keys: KeyValue[][], options?: InvokeOptions) => __TAURI_INVOKE<number>("delete_rows", { connectionId, schema, table, keys }, options),
 	/**  Columns left out get their default. */
 	insertRow: (connectionId: string, schema: string, table: string, values: ColumnValue_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("insert_row", { connectionId, schema, table, values }, options),
 	listViews: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedView_Serialize[]>("list_views", { connectionId }, options),
