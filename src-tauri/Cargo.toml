@@ -1,6 +1,6 @@
 [package]
 name = "ottr"
-version = "0.8.0"
+version = "0.8.1"
 description = "OTTR, databases made delightful"
 authors = ["Simon Dosda"]
 license = "MIT"

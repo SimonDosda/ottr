@@ -2,7 +2,7 @@
   "name": "ottr",
   "displayName": "OTTR",
   "description": "Databases. Made delightful. A PostgreSQL client to browse schemas, explore and edit table data.",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "publisher": "SimonDosda",
   "license": "MIT",
   "icon": "icon.png",
