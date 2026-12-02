@@ -1,0 +1,15 @@
+[package]
+name = "ottr-server"
+version = "0.4.1"
+description = "OTTR's backend over stdin and stdout, for the VS Code extension"
+authors = ["Simon Dosda"]
+license = "MIT"
+edition = "2024"
+publish = false
+
+[dependencies]
+ottr-core = { path = "../ottr-core" }
+dirs = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "sync"] }

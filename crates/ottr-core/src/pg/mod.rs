@@ -41,6 +41,6 @@ pub async fn connect(profile: &ConnectionProfile, password: Option<&str>) -> App
             .build()?,
     );
     let (client, connection) = config.connect(tls).await?;
-    tauri::async_runtime::spawn(connection);
+    tokio::spawn(connection);
     Ok(client)
 }

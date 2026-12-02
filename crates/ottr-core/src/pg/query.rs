@@ -57,7 +57,7 @@ impl UserQuery {
 /// Its columns are renamed by position, since a query can return the same name twice. Each
 /// column that comes straight from a table column brings that table's foreign keys, as long as
 /// all their columns are in the result under a name of their own.
-pub async fn base(client: &Client, sql: &str, paging: &str) -> AppResult<Base> {
+pub(crate) async fn base(client: &Client, sql: &str, paging: &str) -> AppResult<Base> {
     let user = UserQuery {
         sql: sql.to_owned(),
         query: sql.trim().trim_end_matches(';').to_owned(),

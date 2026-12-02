@@ -31,17 +31,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
 
       - run: npm ci
 
       - run: npm run build
 
       - name: Test
-        working-directory: src-tauri
-        run: cargo test
+        run: cargo test --workspace
 
-      - name: Build release binary
-        working-directory: src-tauri
-        run: cargo build --release
+      - name: Build release binaries
+        run: cargo build --release --workspace

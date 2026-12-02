@@ -1,70 +1,65 @@
+use ottr_core::Backend;
+use ottr_core::error::AppResult;
+use ottr_core::pg::browse::{PageRequest, TablePage};
+use ottr_core::pg::edit::CellUpdate;
+use ottr_core::pg::introspect::{TableColumn, TableInfo};
+use ottr_core::pg::layout::SavedLayout;
+use ottr_core::pg::sql::TextRow;
 use tauri::State;
-
-use crate::error::AppResult;
-use crate::pg::browse::{self, PageRequest, TablePage};
-use crate::pg::layout::{self, SavedLayout};
-use crate::pg::edit::{self, CellUpdate};
-use crate::pg::introspect::{self, TableColumn, TableInfo};
-use crate::pg::sql::TextRow;
-use crate::state::Sessions;
-
-const MAX_PAGE_SIZE: u32 = 1000;
 
 #[tauri::command]
 #[specta::specta]
 pub async fn list_tables(
-    sessions: State<'_, Sessions>,
+    backend: State<'_, Backend>,
     connection_id: String,
 ) -> AppResult<Vec<TableInfo>> {
-    let client = sessions.client(&connection_id)?;
-    introspect::list_tables(&client).await
+    backend.list_tables(&connection_id).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn list_columns(
-    sessions: State<'_, Sessions>,
+    backend: State<'_, Backend>,
     connection_id: String,
 ) -> AppResult<Vec<TableColumn>> {
-    let client = sessions.client(&connection_id)?;
-    introspect::list_columns(&client).await
+    backend.list_columns(&connection_id).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn fetch_table_page(
-    sessions: State<'_, Sessions>,
+    backend: State<'_, Backend>,
     connection_id: String,
-    mut request: PageRequest,
+    request: PageRequest,
 ) -> AppResult<TablePage> {
-    let client = sessions.client(&connection_id)?;
-    request.limit = request.limit.clamp(1, MAX_PAGE_SIZE);
-    browse::fetch_page(&client, &request).await
+    backend.fetch_table_page(&connection_id, request).await
 }
 
 /// The SQL a view saved with a layout instead of SQL stands for.
 #[tauri::command]
 #[specta::specta]
 pub async fn saved_layout_sql(
-    sessions: State<'_, Sessions>,
+    backend: State<'_, Backend>,
     connection_id: String,
     schema: String,
     table: String,
     layout: SavedLayout,
 ) -> AppResult<String> {
-    let client = sessions.client(&connection_id)?;
-    layout::layout_sql(&client, &schema, &table, &layout).await
+    backend
+        .saved_layout_sql(&connection_id, &schema, &table, layout)
+        .await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn update_cell(
-    sessions: State<'_, Sessions>,
+    backend: State<'_, Backend>,
     connection_id: String,
     schema: String,
     table: String,
     update: CellUpdate,
 ) -> AppResult<TextRow> {
-    let client = sessions.client(&connection_id)?;
-    edit::update_cell(&client, &schema, &table, &update).await
+    backend
+        .update_cell(&connection_id, &schema, &table, update)
+        .await
 }
