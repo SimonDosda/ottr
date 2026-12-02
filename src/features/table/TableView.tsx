@@ -15,7 +15,7 @@ import {
 import { useConnections } from "../../stores/connections";
 import { useExplorer, type SelectedTable } from "../../stores/explorer";
 import { OtterLoader } from "../layout/OtterLoader";
-import { ArrowDownIcon, CloseIcon, CodeIcon, FunnelIcon, PlusIcon, ReloadIcon, TrashIcon } from "../results/icons";
+import { ArrowDownIcon, CloseIcon, CodeIcon, FunnelIcon, PencilIcon, PlusIcon, ReloadIcon, TrashIcon } from "../results/icons";
 import {
   isColumn,
   rangeBounds,
@@ -574,6 +574,7 @@ export function TableView({ table }: { table: SelectedTable }) {
         {canBulkEdit && (
           <div className="relative" onMouseDown={(e) => e.stopPropagation()}>
             <ToolbarButton onClick={() => setBulkEditing((open) => !open)} active={bulkEditing}>
+              <PencilIcon />
               Edit {selectedCellCount} cells
             </ToolbarButton>
             {bulkEditing && (
