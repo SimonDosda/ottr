@@ -23,10 +23,25 @@
     "sql"
   ],
   "main": "./out/extension.js",
-  "activationEvents": [
-    "onWebviewPanel:ottr"
-  ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ottr",
+          "title": "OTTR",
+          "icon": "resources/ottr.svg"
+        }
+      ]
+    },
+    "views": {
+      "ottr": [
+        {
+          "type": "webview",
+          "id": "ottr.connections",
+          "name": "Connections"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "ottr.open",

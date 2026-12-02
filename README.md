@@ -37,7 +37,7 @@ On **Windows**, run the `.msi` installer from the [latest release](https://githu
 
 ## VS Code extension
 
-OTTR also runs in a VS Code tab: run **OTTR: Open** from the command palette. The extension shows the same React app in a webview and runs the Rust backend as `ottr-server`, a binary it talks to in JSON over stdin and stdout. Connections, passwords and saved views are shared with the desktop app.
+OTTR also runs in VS Code, from its icon in the activity bar: connections and tables are in the sidebar, and each table opens in an editor tab. The extension shows the same React components in webviews and runs the Rust backend as `ottr-server`, a binary it talks to in JSON over stdin and stdout. Connections, passwords and saved views are shared with the desktop app.
 
 To try it from source, build it and start VS Code with it loaded:
 

@@ -1,7 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
 import type { ConnectionProfile_Serialize } from "./bindings";
-import { ConnectionForm } from "./features/connections/ConnectionForm";
+import { ConnectionForm, newProfile } from "./features/connections/ConnectionForm";
 import { ConnectionList } from "./features/connections/ConnectionList";
 import { EmptyState } from "./features/layout/EmptyState";
 import { ResizablePanel } from "./features/layout/ResizablePanel";
@@ -11,19 +11,6 @@ import { useConnections } from "./stores/connections";
 import { useExplorer } from "./stores/explorer";
 
 type Editing = { profile: ConnectionProfile_Serialize; isNew: boolean } | null;
-
-function newProfile(): ConnectionProfile_Serialize {
-  return {
-    id: crypto.randomUUID(),
-    name: "",
-    host: "localhost",
-    port: 5432,
-    database: "postgres",
-    user: "postgres",
-    sslMode: "prefer",
-    color: "blue",
-  };
-}
 
 export default function App() {
   const { profiles, load } = useConnections();

@@ -3,11 +3,16 @@ import * as vscode from "vscode";
 
 import { Server } from "./server";
 
-const VIEW_TYPE = "ottr";
+/** As the app's `SelectedTable`, which the extension only passes along. */
+type Table = { connectionId: string; schema: string; name: string; view?: { id: string; name: string } };
 
 type Message =
   | { type: "invoke"; id: number; cmd: string; args?: unknown }
-  | { type: "openUrl"; url: string };
+  | { type: "openUrl"; url: string }
+  | { type: "openTable"; table: Table }
+  | { type: "tableChanged"; table: Table }
+  | { type: "viewDeleted"; view: { id: string } }
+  | { type: "connectionClosed"; connectionId: string };
 
 /**
  * Follows VS Code's theme, which it marks with a class on `body`, instead of the system's. The
@@ -28,69 +33,122 @@ const THEME_CSS = `
   }
 `;
 
+const tableKey = (table: Table) => `${table.connectionId}/${table.schema}.${table.name}#${table.view?.id ?? ""}`;
+const tableTitle = (table: Table) => table.view?.name ?? table.name;
+
 export function activate(context: vscode.ExtensionContext) {
   const log = vscode.window.createOutputChannel("OTTR");
   const binary = context.asAbsolutePath(process.platform === "win32" ? "bin/ottr-server.exe" : "bin/ottr-server");
-  const server = new Server(binary, log);
-  let panel: vscode.WebviewPanel | undefined;
-
-  const show = (webviewPanel: vscode.WebviewPanel) => {
-    panel = webviewPanel;
-    setUp(context, webviewPanel, server);
-    webviewPanel.onDidDispose(() => {
-      if (panel === webviewPanel) panel = undefined;
-    });
-  };
+  const ottr = new Ottr(context, new Server(binary, log));
 
   context.subscriptions.push(
     log,
-    server,
-    vscode.commands.registerCommand("ottr.open", () => {
-      if (panel) {
-        panel.reveal();
-        return;
-      }
-      show(vscode.window.createWebviewPanel(VIEW_TYPE, "OTTR", vscode.ViewColumn.Active, webviewOptions(context)));
+    ottr.server,
+    vscode.window.registerWebviewViewProvider("ottr.connections", ottr, {
+      webviewOptions: { retainContextWhenHidden: true },
     }),
-    vscode.window.registerWebviewPanelSerializer(VIEW_TYPE, {
-      async deserializeWebviewPanel(webviewPanel) {
-        show(webviewPanel);
-      },
-    }),
+    vscode.commands.registerCommand("ottr.open", () => vscode.commands.executeCommand("workbench.view.extension.ottr")),
   );
 }
 
-function webviewOptions(context: vscode.ExtensionContext): vscode.WebviewPanelOptions & vscode.WebviewOptions {
-  return {
-    enableScripts: true,
-    retainContextWhenHidden: true,
-    localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, "media")],
-  };
-}
+/** The connections in the sidebar, and a tab for each table opened from it. */
+class Ottr implements vscode.WebviewViewProvider {
+  private sidebar?: vscode.Webview;
+  private tabs = new Map<string, { panel: vscode.WebviewPanel; table: Table }>();
 
-function setUp(context: vscode.ExtensionContext, panel: vscode.WebviewPanel, server: Server) {
-  const { webview } = panel;
-  webview.options = webviewOptions(context);
-  panel.iconPath = vscode.Uri.joinPath(context.extensionUri, "icon.png");
-  webview.html = html(webview, vscode.Uri.joinPath(context.extensionUri, "media"));
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    readonly server: Server,
+  ) {}
 
-  webview.onDidReceiveMessage((message: Message) => {
-    switch (message.type) {
-      case "invoke":
-        server.request(message.cmd, message.args).then(
-          (ok) => webview.postMessage({ type: "result", id: message.id, ok }),
-          (error) => webview.postMessage({ type: "result", id: message.id, error }),
-        );
-        break;
-      case "openUrl":
-        vscode.env.openExternal(vscode.Uri.parse(message.url));
-        break;
+  resolveWebviewView(view: vscode.WebviewView) {
+    this.sidebar = view.webview;
+    this.setUp(view.webview, null);
+    view.onDidDispose(() => {
+      if (this.sidebar === view.webview) this.sidebar = undefined;
+    });
+  }
+
+  private openTable(table: Table) {
+    const open = this.tabs.get(tableKey(table));
+    if (open) {
+      open.panel.reveal();
+      return;
     }
-  });
+    const panel = vscode.window.createWebviewPanel("ottr.table", tableTitle(table), vscode.ViewColumn.Active, {
+      retainContextWhenHidden: true,
+    });
+    panel.iconPath = vscode.Uri.joinPath(this.context.extensionUri, "icon.png");
+    const tab = { panel, table };
+    this.tabs.set(tableKey(table), tab);
+    this.setUp(panel.webview, table);
+
+    let active = true;
+    panel.onDidChangeViewState(() => {
+      active = panel.active;
+      if (active) this.sidebar?.postMessage({ type: "activeTable", table: tab.table });
+    });
+    panel.onDidDispose(() => {
+      this.tabs.delete(tableKey(tab.table));
+      if (active) this.sidebar?.postMessage({ type: "activeTable", table: null });
+    });
+  }
+
+  /** A tab now shows another table or view, after saving a view or deleting the one it showed. */
+  private tableChanged(panel: vscode.WebviewPanel, table: Table) {
+    const tab = [...this.tabs.values()].find((t) => t.panel === panel);
+    if (!tab) return;
+    this.tabs.delete(tableKey(tab.table));
+    tab.table = table;
+    this.tabs.set(tableKey(table), tab);
+    panel.title = tableTitle(table);
+    this.sidebar?.postMessage({ type: "viewsChanged", connectionId: table.connectionId });
+    if (panel.active) this.sidebar?.postMessage({ type: "activeTable", table });
+  }
+
+  private setUp(webview: vscode.Webview, table: Table | null) {
+    const media = vscode.Uri.joinPath(this.context.extensionUri, "media");
+    webview.options = { enableScripts: true, localResourceRoots: [media] };
+    webview.html = html(webview, media, table);
+
+    webview.onDidReceiveMessage((message: Message) => {
+      switch (message.type) {
+        case "invoke":
+          this.server.request(message.cmd, message.args).then(
+            (ok) => webview.postMessage({ type: "result", id: message.id, ok }),
+            (error) => webview.postMessage({ type: "result", id: message.id, error }),
+          );
+          break;
+        case "openUrl":
+          vscode.env.openExternal(vscode.Uri.parse(message.url));
+          break;
+        case "openTable":
+          this.openTable(message.table);
+          break;
+        case "tableChanged": {
+          const tab = [...this.tabs.values()].find((t) => t.panel.webview === webview);
+          if (tab) this.tableChanged(tab.panel, message.table);
+          break;
+        }
+        case "viewDeleted":
+          for (const { panel } of this.tabs.values()) panel.webview.postMessage(message);
+          break;
+        case "connectionClosed":
+          for (const { panel, table } of [...this.tabs.values()]) {
+            if (table.connectionId === message.connectionId) panel.dispose();
+          }
+          break;
+      }
+    });
+  }
 }
 
-/** The app's built `index.html`, with its relative asset paths resolved from `media`. */
-function html(webview: vscode.Webview, media: vscode.Uri) {
+/**
+ * The app's built page, with its relative asset paths resolved from where it was built. A table
+ * tab gets its table in an attribute of the root element.
+ */
+function html(webview: vscode.Webview, media: vscode.Uri, table: Table | null) {
+  const page = vscode.Uri.joinPath(media, "vscode", "webview");
   const source = webview.cspSource;
   const csp = [
     "default-src 'none'",
@@ -100,9 +158,16 @@ function html(webview: vscode.Webview, media: vscode.Uri) {
     `img-src ${source} data:`,
   ].join("; ");
   const head = [
-    `<base href="${webview.asWebviewUri(media)}/">`,
+    `<base href="${webview.asWebviewUri(page)}/">`,
     `<meta http-equiv="Content-Security-Policy" content="${csp}">`,
     `<style>${THEME_CSS}</style>`,
   ].join("\n");
-  return readFileSync(vscode.Uri.joinPath(media, "index.html").fsPath, "utf8").replace("<head>", `<head>\n${head}`);
+  const root = table ? `<html lang="en" data-ottr-table="${escapeAttribute(JSON.stringify(table))}">` : `<html lang="en">`;
+  return readFileSync(vscode.Uri.joinPath(page, "index.html").fsPath, "utf8")
+    .replace(`<html lang="en">`, root)
+    .replace("<head>", `<head>\n${head}`);
+}
+
+function escapeAttribute(text: string) {
+  return text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 }

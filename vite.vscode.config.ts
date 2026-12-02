@@ -9,7 +9,10 @@ const shims = {
   "@tauri-apps/plugin-updater": "tauriUpdater",
 };
 
-/** The app for the VS Code extension's webview, which reaches the backend through the extension. */
+/**
+ * The app for the VS Code extension's webviews, the sidebar and the table tabs, which reach the
+ * backend through the extension.
+ */
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   base: "./",
@@ -22,5 +25,6 @@ export default defineConfig({
   build: {
     outDir: "vscode/media",
     emptyOutDir: true,
+    rolldownOptions: { input: "vscode/webview/index.html" },
   },
 });

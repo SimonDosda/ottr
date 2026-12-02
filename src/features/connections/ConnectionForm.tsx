@@ -17,6 +17,19 @@ type Props = {
 
 type Status = { kind: "ok" | "error" | "pending"; text: string } | null;
 
+export function newProfile(): ConnectionProfile_Serialize {
+  return {
+    id: crypto.randomUUID(),
+    name: "",
+    host: "localhost",
+    port: 5432,
+    database: "postgres",
+    user: "postgres",
+    sslMode: "prefer",
+    color: "blue",
+  };
+}
+
 const inputClass =
   "w-full rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-ink-100 outline-none focus:border-brand-500";
 
