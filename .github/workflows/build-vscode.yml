@@ -1,0 +1,64 @@
+name: Build VS Code extension
+
+on:
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        required: true
+      target:
+        type: string
+        required: true
+      publish:
+        description: Publishes this platform's extension to the Marketplace on its own, instead of with the others.
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: ${{ inputs.platform }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Linux dependencies
+        if: inputs.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev pkg-config
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            vscode/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ inputs.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: ${{ inputs.target }}
+
+      - run: npm ci
+
+      - run: npm ci
+        working-directory: vscode
+
+      - run: npm run package -- --target ${{ inputs.target }}
+        working-directory: vscode
+
+      - if: ${{ !inputs.publish }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: vscode-${{ inputs.target }}
+          path: vscode/*.vsix
+
+      - name: Publish to the VS Code Marketplace
+        if: inputs.publish
+        run: npx --yes @vscode/vsce@3 publish --packagePath *.vsix
+        working-directory: vscode
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
