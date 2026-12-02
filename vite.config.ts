@@ -26,8 +26,8 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+      // 3. tell Vite to ignore watching the Rust code and the VS Code extension
+      ignored: ["**/src-tauri/**", "**/crates/**", "**/target/**", "**/vscode/**"],
     },
   },
 }));

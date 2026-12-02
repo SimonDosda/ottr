@@ -1,0 +1,5 @@
+src/**
+scripts/**
+webview/**
+tsconfig.json
+*.vsix

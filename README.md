@@ -35,6 +35,21 @@ OTTR then updates itself: when a new version is out, it downloads it in the back
 
 On **Windows**, run the `.msi` installer from the [latest release](https://github.com/SimonDosda/ottr/releases/latest). SmartScreen may show "Windows protected your PC": click **More info**, then **Run anyway**.
 
+## VS Code extension
+
+OTTR also runs in a VS Code tab: run **OTTR: Open** from the command palette. The extension shows the same React app in a webview and runs the Rust backend as `ottr-server`, a binary it talks to in JSON over stdin and stdout. Connections, passwords and saved views are shared with the desktop app.
+
+To try it from source, build it and start VS Code with it loaded:
+
+```bash
+cd vscode
+npm install
+npm run build
+code --extensionDevelopmentPath="$PWD"
+```
+
+`npm run package` builds a `.vsix` for your machine, and `npm run package -- --target <rust target>` for another platform. The release workflow builds one for each platform.
+
 ## Getting started
 
 Prerequisites:

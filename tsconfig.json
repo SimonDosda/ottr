@@ -20,6 +20,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"],
+  "include": ["src", "vscode/webview"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

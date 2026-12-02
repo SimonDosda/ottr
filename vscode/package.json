@@ -1,0 +1,49 @@
+{
+  "name": "ottr",
+  "displayName": "OTTR",
+  "description": "Databases. Made delightful. A PostgreSQL client to browse schemas, explore and edit table data.",
+  "version": "0.4.1",
+  "publisher": "simondosda",
+  "license": "MIT",
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SimonDosda/ottr"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "postgres",
+    "postgresql",
+    "database",
+    "sql"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onWebviewPanel:ottr"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "ottr.open",
+        "title": "Open",
+        "category": "OTTR"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "build": "node scripts/build.mjs",
+    "package": "node scripts/build.mjs --package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^3.6.0",
+    "typescript": "~6.0.3"
+  }
+}
