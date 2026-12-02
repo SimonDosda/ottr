@@ -3,7 +3,7 @@
   "displayName": "OTTR",
   "description": "Databases. Made delightful. A PostgreSQL client to browse schemas, explore and edit table data.",
   "version": "0.4.1",
-  "publisher": "simondosda",
+  "publisher": "SimonDosda",
   "license": "MIT",
   "icon": "icon.png",
   "repository": {
