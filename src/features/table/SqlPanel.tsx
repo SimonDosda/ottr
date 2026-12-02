@@ -2,19 +2,26 @@ import { Prec } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import CodeMirror from "@uiw/react-codemirror";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useExplorer } from "../../stores/explorer";
+import { useExplorer, type SelectedTable } from "../../stores/explorer";
+import { sqlFromAnswer, sqlPrompt, type AskModel } from "./sqlAssistant";
 import { formatSql, sqlEditorTheme, sqlLanguage } from "./sqlEditor";
 
 type Props = {
-  connectionId: string;
+  table: SelectedTable;
   sql: string;
   onRun: (sql: string) => void;
   onReset: () => void;
+  /** Missing where no language model can be reached, which hides the box to ask for a query. */
+  ask?: AskModel;
 };
 
-export function SqlPanel({ connectionId, sql, onRun, onReset }: Props) {
+export function SqlPanel({ table, sql, onRun, onReset, ask }: Props) {
+  const { connectionId } = table;
   const [draft, setDraft] = useState(sql);
   const [formatError, setFormatError] = useState<string | null>(null);
+  const [request, setRequest] = useState("");
+  const [asking, setAsking] = useState<AbortController | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
   const columns = useExplorer((s) => s.columns[connectionId]);
   const loadColumns = useExplorer((s) => s.loadColumns);
 
@@ -36,6 +43,37 @@ export function SqlPanel({ connectionId, sql, onRun, onReset }: Props) {
     }
   };
 
+  const askForSql = async () => {
+    if (!ask || request.trim() === "") return;
+    const controller = new AbortController();
+    const before = draft;
+    let answer = "";
+    setAsking(controller);
+    setAskError(null);
+    try {
+      await ask(
+        sqlPrompt(request, draft, columns ?? [], table),
+        (text) => {
+          answer += text;
+          edit(sqlFromAnswer(answer));
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) {
+        edit(before);
+        return;
+      }
+      try {
+        edit(formatSql(sqlFromAnswer(answer)));
+      } catch {}
+    } catch (e) {
+      edit(before);
+      if (!controller.signal.aborted) setAskError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAsking(null);
+    }
+  };
+
   const actions = useRef({ run: () => onRun(draft), format });
   actions.current = { run: () => onRun(draft), format };
 
@@ -54,6 +92,42 @@ export function SqlPanel({ connectionId, sql, onRun, onReset }: Props) {
 
   return (
     <div className="flex flex-col gap-1.5 border-b border-ink-800 px-4 py-2">
+      {ask && (
+        <form
+          className="flex items-center gap-2 text-xs"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void askForSql();
+          }}
+        >
+          <input
+            className="flex-1 rounded border border-ink-700 bg-ink-950 px-2 py-1 text-ink-100 outline-none focus:border-brand-500"
+            value={request}
+            placeholder="Ask for a query, like “orders over 100 € from this month”"
+            onChange={(e) => setRequest(e.target.value)}
+            disabled={!!asking}
+          />
+          {asking ? (
+            <button
+              type="button"
+              onClick={() => asking.abort()}
+              className="rounded px-2 py-0.5 text-ink-300 hover:bg-ink-800"
+            >
+              Stop
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={request.trim() === ""}
+              title="↵"
+              className="rounded px-2 py-0.5 text-ink-300 hover:bg-ink-800 disabled:opacity-40"
+            >
+              Ask
+            </button>
+          )}
+        </form>
+      )}
+      {askError && <span className="text-xs text-danger-300">{askError}</span>}
       <CodeMirror
         value={draft}
         onChange={edit}

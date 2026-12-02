@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { TableView } from "../../src/features/table/TableView";
 import { useConnections } from "../../src/stores/connections";
 import { useExplorer, type SelectedTable } from "../../src/stores/explorer";
+import { askModel } from "./languageModel";
 import { listen, send } from "./vscodeApi";
 
 export function connectToSidebar(table: SelectedTable) {
@@ -36,7 +37,7 @@ export function TableTab() {
   if (!table) return null;
   return (
     <main className="flex h-full min-w-0 overflow-y-auto">
-      <TableView key={`${table.schema}.${table.name}#${table.view?.id ?? ""}`} table={table} />
+      <TableView key={`${table.schema}.${table.name}#${table.view?.id ?? ""}`} table={table} ask={askModel} />
     </main>
   );
 }

@@ -39,6 +39,8 @@ On **Windows**, run the `.msi` installer from the [latest release](https://githu
 
 OTTR also runs in VS Code, from its icon in the activity bar: connections and tables are in the sidebar, and each table opens in an editor tab. The extension shows the same React components in webviews and runs the Rust backend as `ottr-server`, a binary it talks to in JSON over stdin and stdout. Connections, passwords and saved views are shared with the desktop app.
 
+In VS Code, the SQL panel can also write a query from what you ask, such as "orders over 100 € from this month", with GitHub Copilot's language model. It sends the database's table and column names, never its rows, and the query only runs when you run it.
+
 To try it from source, build it and start VS Code with it loaded:
 
 ```bash

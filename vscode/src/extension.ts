@@ -12,7 +12,9 @@ type Message =
   | { type: "openTable"; table: Table }
   | { type: "tableChanged"; table: Table }
   | { type: "viewDeleted"; view: { id: string } }
-  | { type: "connectionClosed"; connectionId: string };
+  | { type: "connectionClosed"; connectionId: string }
+  | { type: "askModel"; id: number; prompt: string }
+  | { type: "cancelModel"; id: number };
 
 /**
  * Follows VS Code's theme, which it marks with a class on `body`, instead of the system's. The
@@ -110,6 +112,7 @@ class Ottr implements vscode.WebviewViewProvider {
     const media = vscode.Uri.joinPath(this.context.extensionUri, "media");
     webview.options = { enableScripts: true, localResourceRoots: [media] };
     webview.html = html(webview, media, table);
+    const asking = new Map<number, vscode.CancellationTokenSource>();
 
     webview.onDidReceiveMessage((message: Message) => {
       switch (message.type) {
@@ -138,8 +141,37 @@ class Ottr implements vscode.WebviewViewProvider {
             if (table.connectionId === message.connectionId) panel.dispose();
           }
           break;
+        case "askModel": {
+          const cancel = new vscode.CancellationTokenSource();
+          asking.set(message.id, cancel);
+          askModel(webview, message.id, message.prompt, cancel.token).finally(() => {
+            asking.delete(message.id);
+            cancel.dispose();
+          });
+          break;
+        }
+        case "cancelModel":
+          asking.get(message.id)?.cancel();
+          break;
       }
     });
+  }
+}
+
+/** Streams the answer of the first of GitHub Copilot's models to the webview. */
+async function askModel(webview: vscode.Webview, id: number, prompt: string, token: vscode.CancellationToken) {
+  try {
+    const [model] = await vscode.lm.selectChatModels({ vendor: "copilot" });
+    if (!model) throw new Error("No language model is available. Sign in to GitHub Copilot in VS Code to ask for queries.");
+    const response = await model.sendRequest(
+      [vscode.LanguageModelChatMessage.User(prompt)],
+      { justification: "OTTR writes SQL queries from what you ask, knowing your database's tables and columns." },
+      token,
+    );
+    for await (const text of response.text) webview.postMessage({ type: "modelText", id, text });
+    webview.postMessage({ type: "modelDone", id });
+  } catch (error) {
+    webview.postMessage({ type: "modelDone", id, error: error instanceof Error ? error.message : String(error) });
   }
 }
 

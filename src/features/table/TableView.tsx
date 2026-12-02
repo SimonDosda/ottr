@@ -28,6 +28,7 @@ import { RowInspector } from "../results/RowInspector";
 import { HiddenColumnsPopover } from "./HiddenColumnsPopover";
 import { SaveViewPopover } from "./SaveViewPopover";
 import { BulkEditPopover, DeleteRowsPopover } from "./SelectionPopovers";
+import type { AskModel } from "./sqlAssistant";
 import { SqlPanel } from "./SqlPanel";
 import * as sqlEdits from "./sqlEdits";
 import {
@@ -160,7 +161,7 @@ async function startingSql(table: SelectedTable, loadColumns: LoadColumns) {
  * The SQL is the only description of what the grid shows: its tools (sort, filters, moving and
  * hiding columns, expanding foreign keys) edit it, and its markers are read back from it.
  */
-export function TableView({ table }: { table: SelectedTable }) {
+export function TableView({ table, ask }: { table: SelectedTable; ask?: AskModel }) {
   const [offset, setOffset] = useState(0);
   const [widths, setWidths] = useState<ColumnWidth[]>(table.view?.widths ?? []);
   /** Missing while the SQL the table or view opens with is worked out. */
@@ -670,7 +671,7 @@ export function TableView({ table }: { table: SelectedTable }) {
       )}
 
       {showingSql && sql !== null && (
-        <SqlPanel connectionId={table.connectionId} sql={sql} onRun={runSql} onReset={resetSql} />
+        <SqlPanel table={table} sql={sql} onRun={runSql} onReset={resetSql} ask={ask} />
       )}
 
       {editError && (

@@ -1,5 +1,6 @@
 import type { SavedView } from "../../src/bindings";
 import type { SelectedTable } from "../../src/stores/explorer";
+import type { ModelMessage } from "./languageModel";
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
 
@@ -21,7 +22,8 @@ export type Notice =
 export const send = (event: Event) => vscode.postMessage(event);
 
 export function listen(handle: (notice: Notice) => void) {
-  window.addEventListener("message", (event: MessageEvent<Notice | { type: "result" }>) => {
-    if (event.data.type !== "result") handle(event.data);
+  window.addEventListener("message", (event: MessageEvent<Notice | ModelMessage | { type: "result" }>) => {
+    const { data } = event;
+    if (data.type !== "result" && data.type !== "modelText" && data.type !== "modelDone") handle(data);
   });
 }
