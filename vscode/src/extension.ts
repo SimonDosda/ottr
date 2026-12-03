@@ -80,7 +80,7 @@ class Ottr implements vscode.WebviewViewProvider {
     const panel = vscode.window.createWebviewPanel("ottr.table", tableTitle(table), vscode.ViewColumn.Active, {
       retainContextWhenHidden: true,
     });
-    panel.iconPath = vscode.Uri.joinPath(this.context.extensionUri, "icon.png");
+    panel.iconPath = this.tabIcon(table);
     const tab = { panel, table };
     this.tabs.set(tableKey(table), tab);
     this.setUp(panel.webview, table);
@@ -104,8 +104,15 @@ class Ottr implements vscode.WebviewViewProvider {
     tab.table = table;
     this.tabs.set(tableKey(table), tab);
     panel.title = tableTitle(table);
+    panel.iconPath = this.tabIcon(table);
     this.sidebar?.postMessage({ type: "viewsChanged", connectionId: table.connectionId });
     if (panel.active) this.sidebar?.postMessage({ type: "activeTable", table });
+  }
+
+  private tabIcon(table: Table) {
+    const name = table.view ? "star" : "table";
+    const icon = (theme: string) => vscode.Uri.joinPath(this.context.extensionUri, "resources", `${name}-${theme}.svg`);
+    return { light: icon("light"), dark: icon("dark") };
   }
 
   private setUp(webview: vscode.Webview, table: Table | null) {
