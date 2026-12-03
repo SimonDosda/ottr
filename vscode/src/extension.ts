@@ -35,6 +35,25 @@ const THEME_CSS = `
   }
 `;
 
+/** As the app's `connectionColors`. */
+const connectionColors: Record<string, string> = {
+  blue: "#4385c5",
+  teal: "#2a9d8f",
+  green: "#4caf6a",
+  yellow: "#e2b33c",
+  orange: "#f0955a",
+  red: "#e05561",
+  pink: "#d96aa8",
+  purple: "#8a6fd1",
+  gray: "#8a90a3",
+};
+
+/** As the sidebar's icons: a star for a saved view, a grid for a table. */
+const tabIcons = {
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>',
+  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+};
+
 const tableKey = (table: Table) => `${table.connectionId}/${table.schema}.${table.name}#${table.view?.id ?? ""}`;
 const tableTitle = (table: Table) => table.view?.name ?? table.name;
 
@@ -80,9 +99,9 @@ class Ottr implements vscode.WebviewViewProvider {
     const panel = vscode.window.createWebviewPanel("ottr.table", tableTitle(table), vscode.ViewColumn.Active, {
       retainContextWhenHidden: true,
     });
-    panel.iconPath = this.tabIcon(table);
     const tab = { panel, table };
     this.tabs.set(tableKey(table), tab);
+    this.setIcon(tab);
     this.setUp(panel.webview, table);
 
     let active = true;
@@ -104,15 +123,29 @@ class Ottr implements vscode.WebviewViewProvider {
     tab.table = table;
     this.tabs.set(tableKey(table), tab);
     panel.title = tableTitle(table);
-    panel.iconPath = this.tabIcon(table);
+    this.setIcon(tab);
     this.sidebar?.postMessage({ type: "viewsChanged", connectionId: table.connectionId });
     if (panel.active) this.sidebar?.postMessage({ type: "activeTable", table });
   }
 
-  private tabIcon(table: Table) {
-    const name = table.view ? "star" : "table";
-    const icon = (theme: string) => vscode.Uri.joinPath(this.context.extensionUri, "resources", `${name}-${theme}.svg`);
-    return { light: icon("light"), dark: icon("dark") };
+  /** In the color of the table's connection. VS Code only takes an icon from a file. */
+  private async setIcon(tab: { panel: vscode.WebviewPanel; table: Table }) {
+    const { table } = tab;
+    const profiles = (await this.server.request("list_connections", undefined)) as { id: string; color: string }[];
+    const color = profiles.find((profile) => profile.id === table.connectionId)?.color ?? "gray";
+    const shape = table.view ? "star" : "table";
+    const folder = vscode.Uri.joinPath(this.context.globalStorageUri, "icons");
+    const icon = vscode.Uri.joinPath(folder, `${shape}-${color}.svg`);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${connectionColors[color]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${tabIcons[shape]}</svg>`;
+    await vscode.workspace.fs.createDirectory(folder);
+    await vscode.workspace.fs.writeFile(icon, Buffer.from(svg));
+    if (tab.table === table && this.tabs.get(tableKey(table)) === tab) tab.panel.iconPath = icon;
+  }
+
+  private connectionSaved({ profile }: { profile: { id: string } }) {
+    for (const tab of this.tabs.values()) {
+      if (tab.table.connectionId === profile.id) this.setIcon(tab);
+    }
   }
 
   private setUp(webview: vscode.Webview, table: Table | null) {
@@ -125,7 +158,10 @@ class Ottr implements vscode.WebviewViewProvider {
       switch (message.type) {
         case "invoke":
           this.server.request(message.cmd, message.args).then(
-            (ok) => webview.postMessage({ type: "result", id: message.id, ok }),
+            (ok) => {
+              webview.postMessage({ type: "result", id: message.id, ok });
+              if (message.cmd === "save_connection") this.connectionSaved(message.args as { profile: { id: string } });
+            },
             (error) => webview.postMessage({ type: "result", id: message.id, error }),
           );
           break;
