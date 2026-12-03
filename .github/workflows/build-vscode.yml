@@ -62,3 +62,12 @@ jobs:
         working-directory: vscode
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
+
+      - name: Publish to Open VSX
+        if: inputs.publish
+        run: |
+          if [ -z "$OVSX_PAT" ]; then echo "::notice::OVSX_PAT is not set, skipping Open VSX"; exit 0; fi
+          npx --yes ovsx@0 publish --packagePath *.vsix
+        working-directory: vscode
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}

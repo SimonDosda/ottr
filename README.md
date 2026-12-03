@@ -4,21 +4,27 @@
 
 **Databases. Made delightful.**
 
-A modern PostgreSQL client for macOS, Windows and Linux, built with Tauri, Rust and React. Powerful enough for serious development, simple enough to feel immediately understandable.
+The free Postgres client that **joins your tables for you**. You see `customer_id = 318`: click it, and the customer's columns join your table, right next to it, ready to sort, filter and edit. No `JOIN` to write, no second tab to search in.
 
-Connect, browse schemas, explore table data and edit values.
+A small native app for macOS, Windows and Linux, and an extension for VS Code, built with Tauri, Rust and React. Free and open source.
+
+**[Website](https://simondosda.github.io/ottr/)** · **[Download](https://github.com/SimonDosda/ottr/releases/latest)** · **[VS Code extension](https://marketplace.visualstudio.com/items?itemName=SimonDosda.ottr)**
+
+```bash
+curl -fsSL https://simondosda.github.io/ottr/install.sh | sh
+```
 
 ## Features
 
+- **Foreign key expansion**: the link button on a foreign key column joins the referenced row's columns in, right after the key. Foreign keys of joined columns can be expanded in turn, and composite keys are supported. Joined columns can be sorted, filtered and edited like the table's own; edits go to the referenced row, which needs a primary key.
+- **Saved views**: save a table with its filters, sort and expanded foreign keys under a name. Views are listed under their connection, above the schemas, and can be updated or saved as new.
+- **Value editing**: double-click a cell to edit it, or set it to `NULL`. Only tables with a primary key are editable; the row is matched on its full primary key and the cell shows the value as Postgres stored it.
 - **Saved connections** with host, port, database, user and SSL mode. Passwords are saved in a local file only your user account can read, like `~/.pgpass`.
 - **Test connection** before saving, showing the server version.
 - **Schema tree** listing tables, views, materialized views and foreign tables, grouped by schema.
 - **Table view** with 50 rows per page, values shown exactly as `psql` prints them, `NULL`s marked, and primary keys flagged.
 - **Sorting** on any column, server-side, with the primary key as tie-breaker so paging stays stable.
 - **Per-column filters**: contains, `=`, `≠`, `<`, `≤`, `>`, `≥`, is null and is not null, combined with AND and applied server-side.
-- **Foreign key expansion**: the link button on a foreign key column joins the referenced row's columns in, right after the key. Foreign keys of joined columns can be expanded in turn, and composite keys are supported. Joined columns can be sorted, filtered and edited like the table's own; edits go to the referenced row, which needs a primary key.
-- **Saved views**: save a table with its filters, sort and expanded foreign keys under a name. Views are listed under their connection, above the schemas, and can be updated or saved as new.
-- **Value editing**: double-click a cell to edit it, or set it to `NULL`. Only tables with a primary key are editable; the row is matched on its full primary key and the cell shows the value as Postgres stored it.
 
 ## Install
 

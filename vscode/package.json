@@ -1,7 +1,7 @@
 {
   "name": "ottr",
   "displayName": "OTTR",
-  "description": "Databases. Made delightful. A PostgreSQL client to browse schemas, explore and edit table data.",
+  "description": "The Postgres client that joins your tables for you: click a foreign key and the related row's columns join the table, ready to filter and edit.",
   "version": "0.9.1",
   "publisher": "SimonDosda",
   "license": "MIT",
@@ -14,13 +14,22 @@
     "vscode": "^1.90.0"
   },
   "categories": [
+    "Data Science",
+    "Visualization",
     "Other"
   ],
   "keywords": [
     "postgres",
     "postgresql",
+    "psql",
+    "pg",
     "database",
-    "sql"
+    "sql",
+    "database client",
+    "table viewer",
+    "data viewer",
+    "foreign key",
+    "sql editor"
   ],
   "main": "./out/extension.js",
   "contributes": {
