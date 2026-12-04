@@ -6,6 +6,8 @@
 
 The free Postgres client that **joins your tables for you**. You see `customer_id = 318`: click it, and the customer's columns join your table, right next to it, ready to sort, filter and edit. No `JOIN` to write, no second tab to search in.
 
+<p align="center"><img src="artwork/demo.gif" width="800" alt="OTTR demo: clicking customer_id joins the customer into the orders table, then editing a value, saving the view and opening a row"></p>
+
 A small native app for macOS, Windows and Linux, and an extension for VS Code, built with Tauri, Rust and React. Free and open source.
 
 **[Website](https://simondosda.github.io/ottr/)** · **[Download](https://github.com/SimonDosda/ottr/releases/latest)** · **[VS Code extension](https://marketplace.visualstudio.com/items?itemName=SimonDosda.ottr)**
@@ -137,7 +139,7 @@ Follows the OTTR brand brief: Deep Navy `#1F2D55`, Clear Blue `#4385C5`, Soft Sk
 - **Theme tokens** live in `src/index.css`. Use `ink-*` for neutrals, `brand-*` for the accent, and `danger-*`, `success-*` and `key` for status. Every token follows the system appearance, so a class like `bg-ink-950` is the app background in both light and dark mode.
 - **The otter** (`src/assets/otter.svg`) appears in empty states only; the rest of the UI stays restrained.
 - **App icons** are generated from `app-icon.svg` with `npx tauri icon app-icon.svg`.
-- **Artwork** for outside the app lives in `artwork/`: the logo (1024×1024) and the GitHub social preview (1280×640), each as SVG with a PNG export.
+- **Artwork** for outside the app lives in `artwork/`: the logo (1024×1024) and the GitHub social preview (1280×640), each as SVG with a PNG export, and `demo.gif`, a recording of the website's demo for the READMEs.
 - **The website** is the static page in `docs/`, served by GitHub Pages from the `main` branch. Its download button reads the latest release from the GitHub API, so it needs no change when you publish a new version. `docs/icon.svg` and `docs/otter.svg` are copies of the app's artwork. `docs/install.sh` is the install script for macOS and Linux: it downloads `OTTR_<arch>.app.tar.gz` and the AppImage listed in `latest.json` from the latest release, so keep those assets when changing the release workflow.
 
 ## Development notes
