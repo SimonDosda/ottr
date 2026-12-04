@@ -25,3 +25,6 @@ dist-ssr
 *.sw?
 
 .claude/
+
+# Launch posts and drafts, kept local
+/marketing/
