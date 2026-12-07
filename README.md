@@ -37,6 +37,15 @@ curl -fsSL https://simondosda.github.io/ottr/install.sh | sh
 ```
 
 - **macOS**: installs `OTTR.app` in `/Applications` and opens it.
+
+  Or with [Homebrew](https://github.com/SimonDosda/homebrew-ottr):
+
+  ```bash
+  brew tap simondosda/ottr
+  brew trust --cask simondosda/ottr/ottr
+  brew install --cask ottr
+  ```
+
 - **Linux** (x86_64): installs the AppImage as `~/.local/bin/ottr` and adds OTTR to your applications menu. It needs FUSE 2; the script tells you how to install it if it is missing.
 
 OTTR then updates itself: when a new version is out, it downloads it in the background and offers to restart.
