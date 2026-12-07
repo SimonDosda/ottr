@@ -4,7 +4,7 @@
 
 **Databases. Made delightful.**
 
-The free Postgres client that **joins your tables for you**. You see `customer_id = 318`: click it, and the customer's columns join your table, right next to it, ready to sort, filter and edit. No `JOIN` to write, no second tab to search in.
+Tired of writing a `JOIN` just to see what `customer_id = 318` points to? In OTTR, the free Postgres client, you click it, and the customer's columns join your table, right next to it, ready to sort, filter and edit. No second tab to search in.
 
 <p align="center"><img src="artwork/demo.gif" width="800" alt="OTTR demo: clicking customer_id joins the customer into the orders table, then editing a value, saving the view and opening a row"></p>
 

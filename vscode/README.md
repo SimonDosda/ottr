@@ -2,7 +2,7 @@
 
 **Databases. Made delightful.**
 
-The Postgres client that **joins your tables for you**: click a foreign key such as `customer_id = 318`, and the customer's columns join your table, right next to it, ready to sort, filter and edit. No `JOIN` to write.
+Tired of writing a `JOIN` just to see what `customer_id = 318` points to? In OTTR, the Postgres client, you click it, and the customer's columns join your table, right next to it, ready to sort, filter and edit.
 
 <p align="center"><img src="https://raw.githubusercontent.com/SimonDosda/ottr/main/artwork/demo.gif" width="800" alt="OTTR demo: clicking customer_id joins the customer into the orders table, then editing a value, saving the view and opening a row"></p>
 
