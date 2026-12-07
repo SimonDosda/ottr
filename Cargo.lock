@@ -2661,7 +2661,7 @@ dependencies = [
 
 [[package]]
 name = "ottr"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "ottr-core",
  "serde",
@@ -2678,7 +2678,7 @@ dependencies = [
 
 [[package]]
 name = "ottr-core"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "native-tls",
  "postgres-native-tls",
@@ -2692,7 +2692,7 @@ dependencies = [
 
 [[package]]
 name = "ottr-server"
-version = "0.9.1"
+version = "0.9.2"
 dependencies = [
  "dirs",
  "ottr-core",

@@ -2,7 +2,7 @@
   "name": "ottr",
   "displayName": "OTTR",
   "description": "The Postgres client that joins your tables for you: click a foreign key and the related row's columns join the table, ready to filter and edit.",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "publisher": "SimonDosda",
   "license": "MIT",
   "icon": "icon.png",
