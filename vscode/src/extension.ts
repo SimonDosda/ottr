@@ -35,25 +35,6 @@ const THEME_CSS = `
   }
 `;
 
-/** As the app's `connectionColors`. */
-const connectionColors: Record<string, string> = {
-  blue: "#4385c5",
-  teal: "#2a9d8f",
-  green: "#4caf6a",
-  yellow: "#e2b33c",
-  orange: "#f0955a",
-  red: "#e05561",
-  pink: "#d96aa8",
-  purple: "#8a6fd1",
-  gray: "#8a90a3",
-};
-
-/** As the sidebar's icons: a star for a saved view, a grid for a table. */
-const tabIcons = {
-  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>',
-  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
-};
-
 const tableKey = (table: Table) => `${table.connectionId}/${table.schema}.${table.name}#${table.view?.id ?? ""}`;
 const tableTitle = (table: Table) => table.view?.name ?? table.name;
 
@@ -128,17 +109,16 @@ class Ottr implements vscode.WebviewViewProvider {
     if (panel.active) this.sidebar?.postMessage({ type: "activeTable", table });
   }
 
-  /** In the color of the table's connection. VS Code only takes an icon from a file. */
+  /**
+   * The sidebar's star for a saved view or grid for a table, in the color of the table's
+   * connection. VS Code only shows a tab icon from the extension's own folder.
+   */
   private async setIcon(tab: { panel: vscode.WebviewPanel; table: Table }) {
     const { table } = tab;
     const profiles = (await this.server.request("list_connections", undefined)) as { id: string; color: string }[];
     const color = profiles.find((profile) => profile.id === table.connectionId)?.color ?? "gray";
     const shape = table.view ? "star" : "table";
-    const folder = vscode.Uri.joinPath(this.context.globalStorageUri, "icons");
-    const icon = vscode.Uri.joinPath(folder, `${shape}-${color}.svg`);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${connectionColors[color]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${tabIcons[shape]}</svg>`;
-    await vscode.workspace.fs.createDirectory(folder);
-    await vscode.workspace.fs.writeFile(icon, Buffer.from(svg));
+    const icon = vscode.Uri.joinPath(this.context.extensionUri, "resources", "tabs", `${shape}-${color}.svg`);
     if (tab.table === table && this.tabs.get(tableKey(table)) === tab) tab.panel.iconPath = icon;
   }
 
