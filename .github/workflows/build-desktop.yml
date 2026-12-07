@@ -37,8 +37,6 @@ jobs:
 
       - uses: tauri-apps/tauri-action@v0
         env:
-          # Skips the Finder step of the DMG build, which hangs on a runner without a login session.
-          CI: "true"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -51,4 +49,7 @@ jobs:
             **macOS:** the app is not notarized. On first launch, open System Settings → Privacy & Security and click "Open Anyway".
           releaseDraft: true
           prerelease: false
-          args: ${{ inputs.rust-target && format('--target {0}', inputs.rust-target) || '' }}
+          # The Mac runner only bundles the app: its DMG build hangs, and the installer, the updater and Homebrew all use the app archive.
+          args: >-
+            ${{ inputs.rust-target && format('--target {0}', inputs.rust-target) || '' }}
+            ${{ inputs.platform == 'ottr-mac' && '--bundles app' || '' }}

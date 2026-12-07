@@ -58,7 +58,7 @@ jobs:
 
       - name: Publish to the VS Code Marketplace
         if: inputs.publish
-        run: npx --yes @vscode/vsce@3 publish --packagePath *.vsix
+        run: npx --yes @vscode/vsce@3 publish --skip-duplicate --packagePath *.vsix
         working-directory: vscode
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
@@ -67,7 +67,7 @@ jobs:
         if: inputs.publish
         run: |
           if [ -z "$OVSX_PAT" ]; then echo "::notice::OVSX_PAT is not set, skipping Open VSX"; exit 0; fi
-          npx --yes ovsx@0 publish --packagePath *.vsix
+          npx --yes ovsx@0 publish --skip-duplicate --packagePath *.vsix
         working-directory: vscode
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
