@@ -3,7 +3,7 @@ import { commands, type SavedView, type TableColumn, type TableInfo } from "../b
 
 export type Tree =
   | { status: "connecting" }
-  | { status: "password"; message: string }
+  | { status: "needsPassword"; message: string }
   | { status: "ready"; tables: TableInfo[]; views: SavedView[] }
   | { status: "error"; error: string };
 
@@ -51,7 +51,7 @@ export const useExplorer = create<ExplorerState>((set, get) => {
       if (connectFirst) {
         const outcome = await commands.connect(connectionId, password ?? null);
         if (outcome.status === "passwordNeeded") {
-          setTree(connectionId, { status: "password", message: outcome.message });
+          setTree(connectionId, { status: "needsPassword", message: outcome.message });
           return;
         }
       }

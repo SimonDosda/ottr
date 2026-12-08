@@ -15,7 +15,7 @@ type Props = {
 
 const statusDot: Record<Tree["status"], string> = {
   connecting: "animate-pulse bg-ink-500",
-  password: "bg-brand-400",
+  needsPassword: "bg-brand-400",
   ready: "bg-success-300",
   error: "bg-danger-400",
 };
@@ -84,7 +84,7 @@ export function ConnectionList({ profiles, editingId, onEdit, onNew, onSelectTab
                   </IconButton>
                 </div>
 
-                {tree?.status === "password" && (
+                {tree?.status === "needsPassword" && (
                   <PasswordPrompt message={tree.message} onSubmit={(password) => open(profile.id, password)} />
                 )}
                 {tree?.status === "error" && (
