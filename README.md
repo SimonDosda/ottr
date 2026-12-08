@@ -118,28 +118,42 @@ src/                         React frontend
 ├── bindings.ts              Generated from Rust, do not edit
 ├── features/
 │   ├── connections/         Connection list and form
+│   ├── layout/              Resizable panels, empty states, update notice
 │   ├── schema/              Schema tree
-│   ├── results/             Result grid, cell editor, column filter popover, icons
-│   └── table/               Table view with paging, sort and filters
+│   ├── results/             Result grid, cell editor, row inspector, JSON view
+│   └── table/               Table view, SQL panel and editor, saved views
 └── stores/                  Zustand stores
 
-src-tauri/src/               Rust backend
+src-tauri/src/               Desktop app (Tauri)
 ├── lib.rs                   App setup and command registration
-├── error.rs                 AppError, sent to the frontend as a message
+└── commands/                Thin Tauri command wrappers around ottr-core
+
+crates/ottr-core/src/        Shared Rust backend, used by the app and ottr-server
+├── lib.rs                   Backend: everything the UI can ask for
+├── error.rs                 AppError, with Postgres' message, detail and hint
 ├── state.rs                 Open Postgres sessions, one per connection
-├── commands/                Thin Tauri command wrappers
 ├── storage/
-│   ├── profiles.rs          Connection profiles (JSON file)
-│   └── secrets.rs           Passwords (local file)
+│   ├── json_list.rs         Records in a JSON file only the user can read
+│   ├── profiles.rs          Connection profiles
+│   ├── secrets.rs           Passwords (local file)
+│   └── views.rs             Saved views
 └── pg/
     ├── mod.rs               Connecting with tokio-postgres and native TLS
     ├── introspect.rs        Catalog queries: tables and columns
-    ├── browse.rs            Paged table queries with sort and filters
-    ├── edit.rs              Single-cell updates by primary key
+    ├── browse.rs            Paged queries on tables and on SQL the user wrote
+    ├── query.rs             Wrapping a query to describe it or read one page
+    ├── edit.rs              Cell updates, inserts and deletes by primary key
+    ├── layout.rs            Turning views saved before SQL views into SQL
     └── sql.rs               Identifier and literal quoting, text-form queries
+
+crates/ottr-server/src/      Backend for the VS Code extension
+├── main.rs                  One JSON request per line on stdin, answers on stdout
+└── command.rs               The app's Tauri commands, same names and arguments
+
+vscode/                      VS Code extension: starts ottr-server, hosts the React UI in webviews
 ```
 
-The Rust backend owns everything that touches the database: connections, passwords and queries. The frontend only renders data and calls commands.
+The Rust backend owns everything that touches the database: connections, passwords and queries. It lives in `ottr-core`, so the desktop app and the VS Code extension share it: the app calls it through Tauri commands, and the extension through `ottr-server`, which answers the same commands over stdin and stdout. The frontend only renders data and calls commands.
 
 ## Brand
 
@@ -161,7 +175,7 @@ Follows the OTTR brand brief: Deep Navy `#1F2D55`, Clear Blue `#4385C5`, Soft Sk
 Run the Rust tests:
 
 ```bash
-cd src-tauri && cargo test
+cargo test --workspace
 ```
 
 Type-check the frontend:
