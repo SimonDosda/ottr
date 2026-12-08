@@ -34,6 +34,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Frontend tests
+        run: npm test
+
       - run: npm run build
 
       - name: Test
@@ -41,3 +44,42 @@ jobs:
 
       - name: Build release binaries
         run: cargo build --release --workspace
+
+  postgres:
+    name: postgres (${{ matrix.postgres }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest and newest supported Postgres versions.
+        postgres: [14, 18]
+
+    runs-on: ubuntu-22.04
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Integration tests
+        run: cargo test -p ottr-core --test postgres -- --ignored
