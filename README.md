@@ -21,7 +21,7 @@ curl -fsSL https://simondosda.github.io/ottr/install.sh | sh
 - **Foreign key expansion**: the link button on a foreign key column joins the referenced row's columns in, right after the key. Foreign keys of joined columns can be expanded in turn, and composite keys are supported. Joined columns can be sorted, filtered and edited like the table's own; edits go to the referenced row, which needs a primary key.
 - **Saved views**: save a table with its filters, sort and expanded foreign keys under a name. Views are listed under their connection, above the schemas, and can be updated or saved as new.
 - **Value editing**: double-click a cell to edit it, or set it to `NULL`. Only tables with a primary key are editable; the row is matched on its full primary key and the cell shows the value as Postgres stored it.
-- **Saved connections** with host, port, database, user and SSL mode. Passwords are saved in a local file only your user account can read, like `~/.pgpass`.
+- **Saved connections** with host, port, database, user and SSL mode. Passwords are saved in a local file only your user account can read, like `~/.pgpass`. Leave the password empty and OTTR reads it from your `~/.pgpass` (or `PGPASSFILE`, or `%APPDATA%\postgresql\pgpass.conf` on Windows), like `psql`.
 - **Test connection** before saving, showing the server version.
 - **Schema tree** listing tables, views, materialized views and foreign tables, grouped by schema.
 - **Table view** with 50 rows per page, values shown exactly as `psql` prints them, `NULL`s marked, and primary keys flagged.
@@ -134,6 +134,7 @@ crates/ottr-core/src/        Shared Rust backend, used by the app and ottr-serve
 ├── state.rs                 Open Postgres sessions, one per connection
 ├── storage/
 │   ├── json_list.rs         Records in a JSON file only the user can read
+│   ├── pgpass.rs            Fallback passwords from ~/.pgpass
 │   ├── profiles.rs          Connection profiles
 │   ├── secrets.rs           Passwords (local file)
 │   └── views.rs             Saved views
