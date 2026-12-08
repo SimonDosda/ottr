@@ -2,7 +2,7 @@
   "name": "ottr",
   "displayName": "OTTR",
   "description": "Tired of writing JOINs just to see what an ID points to? In this Postgres client, click the foreign key and the related row joins the table, ready to filter and edit.",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "publisher": "SimonDosda",
   "license": "MIT",
   "icon": "icon.png",
