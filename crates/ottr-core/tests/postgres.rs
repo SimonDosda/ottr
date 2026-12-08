@@ -3,7 +3,7 @@
 //! These tests are ignored by default. Run them against a server you can create schemas on:
 //!
 //! ```sh
-//! PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres cargo test -p ottr-core --test postgres -- --ignored
+//! PGHOST=localhost PGUSER=postgres cargo test -p ottr-core --test postgres -- --ignored
 //! ```
 //!
 //! Each test works in its own schema, dropped when it starts and when it passes, so they can run

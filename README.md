@@ -181,8 +181,8 @@ cargo test --workspace
 Run the integration tests, which browse, edit and expand foreign keys against a real Postgres. Each test creates and drops its own `ottr_test_*` schema in the database the `PG*` variables point to:
 
 ```bash
-docker run --rm -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres
-PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres cargo test -p ottr-core --test postgres -- --ignored
+docker run --rm -d -p 127.0.0.1:5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres
+PGHOST=localhost PGUSER=postgres cargo test -p ottr-core --test postgres -- --ignored
 ```
 
 Run the frontend tests and type-check the frontend:
