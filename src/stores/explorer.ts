@@ -13,12 +13,15 @@ type ExplorerState = {
   trees: Record<string, Tree>;
   columns: Record<string, TableColumn[]>;
   selected: SelectedTable | null;
+  /** The connection whose SQL sandbox is open, in place of a table. */
+  sandbox: string | null;
   /** Connects with `password` when given, else with the one OTTR knows, or asks for one. */
   open: (connectionId: string, password?: string) => Promise<void>;
   close: (connectionId: string) => Promise<void>;
   refresh: (connectionId: string) => Promise<void>;
   loadColumns: (connectionId: string) => Promise<void>;
   select: (table: SelectedTable | null) => void;
+  openSandbox: (connectionId: string) => void;
   saveView: (view: SavedView) => Promise<void>;
   deleteView: (view: SavedView) => Promise<void>;
 };
@@ -69,6 +72,7 @@ export const useExplorer = create<ExplorerState>((set, get) => {
     trees: {},
     columns: {},
     selected: null,
+    sandbox: null,
     open: (connectionId, password) => loadTree(connectionId, true, password),
     refresh: (connectionId) => loadTree(connectionId, false),
     loadColumns: (connectionId) => {
@@ -93,9 +97,11 @@ export const useExplorer = create<ExplorerState>((set, get) => {
       const trees = { ...get().trees };
       delete trees[connectionId];
       const selected = get().selected?.connectionId === connectionId ? null : get().selected;
-      set({ trees, selected });
+      const sandbox = get().sandbox === connectionId ? null : get().sandbox;
+      set({ trees, selected, sandbox });
     },
-    select: (selected) => set({ selected }),
+    select: (selected) => set({ selected, sandbox: null }),
+    openSandbox: (sandbox) => set({ sandbox, selected: null }),
     saveView: async (view) => {
       await commands.saveView(view);
       updateViews(view.connectionId, (views) =>

@@ -4,6 +4,7 @@ use ottr_core::pg::browse::{PageRequest, TablePage};
 use ottr_core::pg::edit::{CellUpdate, ColumnCells, ColumnValue, KeyValue};
 use ottr_core::pg::introspect::{TableColumn, TableInfo};
 use ottr_core::pg::layout::SavedLayout;
+use ottr_core::pg::sandbox::SandboxRun;
 use ottr_core::pg::sql::TextRow;
 use tauri::State;
 
@@ -33,6 +34,17 @@ pub async fn fetch_table_page(
     request: PageRequest,
 ) -> AppResult<TablePage> {
     backend.fetch_table_page(&connection_id, request).await
+}
+
+/// Runs any SQL, several statements included, and gives back what each one returned.
+#[tauri::command]
+#[specta::specta]
+pub async fn run_sql(
+    backend: State<'_, Backend>,
+    connection_id: String,
+    sql: String,
+) -> AppResult<SandboxRun> {
+    backend.run_sql(&connection_id, &sql).await
 }
 
 /// The SQL a view saved with a layout instead of SQL stands for.

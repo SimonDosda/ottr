@@ -34,6 +34,18 @@ pub struct UserQuery {
 }
 
 impl UserQuery {
+    pub fn new(sql: &str) -> Self {
+        Self {
+            sql: sql.to_owned(),
+            query: sql.trim().trim_end_matches(';').to_owned(),
+        }
+    }
+
+    /// The text to send to Postgres.
+    pub fn query(&self) -> &str {
+        &self.query
+    }
+
     /// `start` is the number of characters before the query in the text Postgres ran.
     pub fn locate_error(&self, error: AppError, start: usize) -> AppError {
         let AppError::Postgres(error) = error else {
@@ -58,10 +70,7 @@ impl UserQuery {
 /// column that comes straight from a table column brings that table's foreign keys, as long as
 /// all their columns are in the result under a name of their own.
 pub(crate) async fn base(client: &Client, sql: &str, paging: &str) -> AppResult<Base> {
-    let user = UserQuery {
-        sql: sql.to_owned(),
-        query: sql.trim().trim_end_matches(';').to_owned(),
-    };
+    let user = UserQuery::new(sql);
     let query = &user.query;
     let statement = client
         .prepare(&format!("{DESCRIBE}{query}\n) AS q"))

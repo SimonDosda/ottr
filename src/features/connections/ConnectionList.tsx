@@ -21,7 +21,7 @@ const statusDot: Record<Tree["status"], string> = {
 };
 
 export function ConnectionList({ profiles, editingId, onEdit, onNew, onSelectTable }: Props) {
-  const { trees, open, close, refresh } = useExplorer();
+  const { trees, open, close, refresh, sandbox, openSandbox } = useExplorer();
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -89,6 +89,23 @@ export function ConnectionList({ profiles, editingId, onEdit, onNew, onSelectTab
                 )}
                 {tree?.status === "error" && (
                   <p className="py-1 pr-2 pl-7 text-xs break-words whitespace-pre-wrap text-danger-400">{tree.error}</p>
+                )}
+                {tree?.status === "ready" && (
+                  <button
+                    onClick={() => {
+                      openSandbox(profile.id);
+                      onSelectTable();
+                    }}
+                    title="Write and run any SQL on this connection"
+                    className={`flex h-7 w-full min-w-0 items-center gap-2 rounded-md pr-2 pl-7 text-left ${
+                      sandbox === profile.id ? "bg-brand-900 font-medium text-ink-50" : "text-ink-300 hover:bg-ink-800"
+                    }`}
+                  >
+                    <span className={`font-mono text-[11px] ${sandbox === profile.id ? "text-brand-400" : "text-ink-500"}`}>
+                      &gt;_
+                    </span>
+                    <span className="truncate">SQL sandbox</span>
+                  </button>
                 )}
                 {tree?.status === "ready" && (
                   <SchemaTree

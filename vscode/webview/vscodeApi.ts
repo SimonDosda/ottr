@@ -9,6 +9,7 @@ export const vscode = acquireVsCodeApi();
 /** What the sidebar and table tabs tell the extension, besides calling the backend. */
 export type Event =
   | { type: "openTable"; table: SelectedTable }
+  | { type: "openSandbox"; connectionId: string }
   | { type: "tableChanged"; table: SelectedTable }
   | { type: "viewDeleted"; view: SavedView }
   | { type: "connectionClosed"; connectionId: string };

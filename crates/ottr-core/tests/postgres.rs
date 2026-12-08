@@ -17,6 +17,7 @@ use ottr_core::error::AppError;
 use ottr_core::pg::browse::{PageRequest, TablePage};
 use ottr_core::pg::edit::{CellUpdate, ColumnCells, ColumnValue, KeyValue};
 use ottr_core::pg::layout::{Filter, FilterOperator, SavedLayout, Sort};
+use ottr_core::pg::sandbox::{MAX_SANDBOX_ROWS, SandboxRun, StatementResult};
 use ottr_core::storage::profiles::{ConnectionColor, ConnectionProfile, SslMode};
 use ottr_core::storage::views::ColumnRef;
 use tokio_postgres::Client;
@@ -128,6 +129,10 @@ impl Db {
             limit,
         };
         self.backend.fetch_table_page(CONNECTION, request).await
+    }
+
+    async fn run_sql(&self, sql: &str) -> Result<SandboxRun, AppError> {
+        self.backend.run_sql(CONNECTION, &self.sql(sql)).await
     }
 
     async fn rows(&self, sql: &str) -> Vec<Vec<Option<String>>> {
@@ -973,6 +978,55 @@ async fn turns_saved_composite_expansions_into_sql_that_runs() {
     assert!(
         matches!(unknown, Err(AppError::UnknownForeignKey(_))),
         "{unknown:?}"
+    );
+
+    db.finish().await;
+}
+
+// SQL sandbox
+
+#[tokio::test]
+#[ignore = "needs Postgres, see the top of this file"]
+async fn runs_any_sql_in_the_sandbox() {
+    let db = Db::new("sandbox").await;
+
+    let results = db.run_sql("
+        CREATE TABLE {s}.scratch (id int, label text);
+        INSERT INTO {s}.scratch VALUES (1, 'one'), (2, NULL);
+        SELECT id, label, id FROM {s}.scratch ORDER BY id;
+        UPDATE {s}.scratch SET label = 'two' WHERE id = 2;
+        SELECT * FROM {s}.scratch WHERE false;
+    ")
+    .await
+    .unwrap()
+    .results;
+    let columns = |names: &[&str]| Some(names.iter().map(|n| n.to_string()).collect::<Vec<_>>());
+    assert_eq!(
+        results,
+        [
+            StatementResult { columns: None, rows: vec![], row_count: 0 },
+            StatementResult { columns: None, rows: vec![], row_count: 2 },
+            StatementResult {
+                columns: columns(&["id", "label", "id"]),
+                rows: vec![row(&[Some("1"), Some("one"), Some("1")]), row(&[Some("2"), None, Some("2")])],
+                row_count: 2,
+            },
+            StatementResult { columns: None, rows: vec![], row_count: 1 },
+            StatementResult { columns: columns(&["id", "label"]), rows: vec![], row_count: 0 },
+        ]
+    );
+
+    let big = db.run_sql("SELECT generate_series(1, 5000) AS n;").await.unwrap().results;
+    assert_eq!(big[0].rows.len(), MAX_SANDBOX_ROWS, "keeps the first rows only");
+    assert_eq!(big[0].row_count, 5000, "but counts them all");
+
+    let failed = db.run_sql("INSERT INTO {s}.log VALUES ('kept?');\n  SELECT nope FROM {s}.log").await;
+    let Err(error) = failed else { panic!("{failed:?}") };
+    assert!(error.to_string().contains("(line 2, column 10)"), "{error}");
+    assert_eq!(
+        db.rows("SELECT count(*) FROM {s}.log").await,
+        [row(&[Some("1")])],
+        "statements of a failed run are rolled back together"
     );
 
     db.finish().await;

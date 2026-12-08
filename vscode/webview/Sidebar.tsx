@@ -16,6 +16,7 @@ export function connectToTabs() {
       select(table);
       if (table) send({ type: "openTable", table });
     },
+    openSandbox: (connectionId) => send({ type: "openSandbox", connectionId }),
     deleteView: async (view) => {
       await deleteView(view);
       send({ type: "viewDeleted", view });

@@ -10,6 +10,7 @@ type Message =
   | { type: "invoke"; id: number; cmd: string; args?: unknown }
   | { type: "openUrl"; url: string }
   | { type: "openTable"; table: Table }
+  | { type: "openSandbox"; connectionId: string }
   | { type: "tableChanged"; table: Table }
   | { type: "viewDeleted"; view: { id: string } }
   | { type: "connectionClosed"; connectionId: string }
@@ -57,6 +58,8 @@ export function activate(context: vscode.ExtensionContext) {
 class Ottr implements vscode.WebviewViewProvider {
   private sidebar?: vscode.Webview;
   private tabs = new Map<string, { panel: vscode.WebviewPanel; table: Table }>();
+  /** SQL sandbox tabs, by their connection. */
+  private sandboxes = new Map<string, vscode.WebviewPanel>();
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -83,7 +86,7 @@ class Ottr implements vscode.WebviewViewProvider {
     const tab = { panel, table };
     this.tabs.set(tableKey(table), tab);
     this.setIcon(tab);
-    this.setUp(panel.webview, table);
+    this.setUp(panel.webview, { table });
 
     let active = true;
     panel.onDidChangeViewState(() => {
@@ -94,6 +97,23 @@ class Ottr implements vscode.WebviewViewProvider {
       this.tabs.delete(tableKey(tab.table));
       if (active) this.sidebar?.postMessage({ type: "activeTable", table: null });
     });
+  }
+
+  private async openSandbox(connectionId: string) {
+    const open = this.sandboxes.get(connectionId);
+    if (open) {
+      open.reveal();
+      return;
+    }
+    const panel = vscode.window.createWebviewPanel("ottr.sandbox", "SQL", vscode.ViewColumn.Active, {
+      retainContextWhenHidden: true,
+    });
+    this.sandboxes.set(connectionId, panel);
+    panel.onDidDispose(() => this.sandboxes.delete(connectionId));
+    this.setUp(panel.webview, { sandbox: connectionId });
+    const profiles = (await this.server.request("list_connections", undefined)) as { id: string; name: string }[];
+    const name = profiles.find((profile) => profile.id === connectionId)?.name;
+    if (name && this.sandboxes.get(connectionId) === panel) panel.title = `SQL · ${name}`;
   }
 
   /** A tab now shows another table or view, after saving a view or deleting the one it showed. */
@@ -128,10 +148,10 @@ class Ottr implements vscode.WebviewViewProvider {
     }
   }
 
-  private setUp(webview: vscode.Webview, table: Table | null) {
+  private setUp(webview: vscode.Webview, tab: Tab | null) {
     const media = vscode.Uri.joinPath(this.context.extensionUri, "media");
     webview.options = { enableScripts: true, localResourceRoots: [media] };
-    webview.html = html(webview, media, table);
+    webview.html = html(webview, media, tab);
     const asking = new Map<number, vscode.CancellationTokenSource>();
 
     webview.onDidReceiveMessage((message: Message) => {
@@ -151,6 +171,9 @@ class Ottr implements vscode.WebviewViewProvider {
         case "openTable":
           this.openTable(message.table);
           break;
+        case "openSandbox":
+          this.openSandbox(message.connectionId);
+          break;
         case "tableChanged": {
           const tab = [...this.tabs.values()].find((t) => t.panel.webview === webview);
           if (tab) this.tableChanged(tab.panel, message.table);
@@ -163,6 +186,7 @@ class Ottr implements vscode.WebviewViewProvider {
           for (const { panel, table } of [...this.tabs.values()]) {
             if (table.connectionId === message.connectionId) panel.dispose();
           }
+          this.sandboxes.get(message.connectionId)?.dispose();
           break;
         case "askModel": {
           const cancel = new vscode.CancellationTokenSource();
@@ -198,11 +222,14 @@ async function askModel(webview: vscode.Webview, id: number, prompt: string, tok
   }
 }
 
+/** What an editor tab shows: a table or saved view, or a connection's SQL sandbox. */
+type Tab = { table: Table } | { sandbox: string };
+
 /**
- * The app's built page, with its relative asset paths resolved from where it was built. A table
- * tab gets its table in an attribute of the root element.
+ * The app's built page, with its relative asset paths resolved from where it was built. A tab
+ * gets its table, or its sandbox's connection, in an attribute of the root element.
  */
-function html(webview: vscode.Webview, media: vscode.Uri, table: Table | null) {
+function html(webview: vscode.Webview, media: vscode.Uri, tab: Tab | null) {
   const page = vscode.Uri.joinPath(media, "vscode", "webview");
   const source = webview.cspSource;
   const csp = [
@@ -217,7 +244,11 @@ function html(webview: vscode.Webview, media: vscode.Uri, table: Table | null) {
     `<meta http-equiv="Content-Security-Policy" content="${csp}">`,
     `<style>${THEME_CSS}</style>`,
   ].join("\n");
-  const root = table ? `<html lang="en" data-ottr-table="${escapeAttribute(JSON.stringify(table))}">` : `<html lang="en">`;
+  const root = !tab
+    ? `<html lang="en">`
+    : "table" in tab
+      ? `<html lang="en" data-ottr-table="${escapeAttribute(JSON.stringify(tab.table))}">`
+      : `<html lang="en" data-ottr-sandbox="${escapeAttribute(tab.sandbox)}">`;
   return readFileSync(vscode.Uri.joinPath(page, "index.html").fsPath, "utf8")
     .replace(`<html lang="en">`, root)
     .replace("<head>", `<head>\n${head}`);

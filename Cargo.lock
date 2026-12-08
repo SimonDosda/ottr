@@ -2680,6 +2680,7 @@ dependencies = [
 name = "ottr-core"
 version = "0.9.4"
 dependencies = [
+ "futures-util",
  "native-tls",
  "postgres-native-tls",
  "serde",

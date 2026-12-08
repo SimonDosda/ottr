@@ -14,6 +14,7 @@ use pg::browse::{self, PageRequest, TablePage};
 use pg::edit::{self, CellUpdate, ColumnCells, ColumnValue, KeyValue};
 use pg::introspect::{self, TableColumn, TableInfo};
 use pg::layout::{self, SavedLayout};
+use pg::sandbox::{self, SandboxRun};
 use pg::sql::TextRow;
 use state::Sessions;
 use storage::profiles::{ConnectionProfile, ProfileStore};
@@ -182,6 +183,12 @@ impl Backend {
         let client = self.sessions.client(connection_id)?;
         request.limit = request.limit.clamp(1, MAX_PAGE_SIZE);
         browse::fetch_page(&client, &request).await
+    }
+
+    /// Runs any SQL, several statements included, and gives back what each one returned.
+    pub async fn run_sql(&self, connection_id: &str, sql: &str) -> AppResult<SandboxRun> {
+        let client = self.sessions.client(connection_id)?;
+        sandbox::run(&client, sql).await
     }
 
     /// The SQL a view saved with a layout instead of SQL stands for.
