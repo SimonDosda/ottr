@@ -1,0 +1,26 @@
+# GitGuardian secret scanning config (format v2).
+# Docs: https://docs.gitguardian.com/ggshield-docs/configuration
+#
+# Keep this list narrow: every entry is a blind spot. Ignore test code and
+# known dummy values, never whole source folders or workflow files.
+version: 2
+
+secret:
+  ignored_paths:
+    # Rust integration tests (talk to a throwaway Postgres).
+    - "crates/*/tests/**"
+    # Vitest unit tests.
+    - "**/*.test.ts"
+    - "**/*.test.tsx"
+    - "**/*.spec.ts"
+    - "**/*.spec.tsx"
+
+  ignored_matches:
+    # Default password of the official postgres Docker image, used only for
+    # throwaway local/CI test databases (docs and test setup).
+    - name: Throwaway test Postgres password
+      match: postgres
+    # Tailwind class on the `needsPassword` status key in ConnectionList.tsx,
+    # which the Generic Password detector reads as `password: "..."`.
+    - name: Tailwind class on needsPassword status
+      match: bg-brand-400
