@@ -46,6 +46,11 @@ pub enum Command {
         request: PageRequest,
     },
     #[serde(rename_all = "camelCase")]
+    RunSql {
+        connection_id: String,
+        sql: String,
+    },
+    #[serde(rename_all = "camelCase")]
     SavedLayoutSql {
         connection_id: String,
         schema: String,
@@ -114,6 +119,9 @@ impl Command {
                 connection_id,
                 request,
             } => json(backend.fetch_table_page(&connection_id, request).await?),
+            Command::RunSql { connection_id, sql } => {
+                json(backend.run_sql(&connection_id, &sql).await?)
+            }
             Command::SavedLayoutSql {
                 connection_id,
                 schema,

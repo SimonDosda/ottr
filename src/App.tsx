@@ -4,6 +4,7 @@ import type { ConnectionProfile_Serialize } from "./bindings";
 import { ConnectionForm, newProfile } from "./features/connections/ConnectionForm";
 import { ConnectionList } from "./features/connections/ConnectionList";
 import { EmptyState } from "./features/layout/EmptyState";
+import { SqlSandbox } from "./features/sandbox/SqlSandbox";
 import { ResizablePanel } from "./features/layout/ResizablePanel";
 import { UpdateNotice } from "./features/layout/UpdateNotice";
 import { TableView } from "./features/table/TableView";
@@ -15,6 +16,7 @@ type Editing = { profile: ConnectionProfile_Serialize; isNew: boolean } | null;
 export default function App() {
   const { profiles, load } = useConnections();
   const selectedTable = useExplorer((s) => s.selected);
+  const sandbox = useExplorer((s) => s.sandbox);
   const [editing, setEditing] = useState<Editing>(null);
 
   useEffect(() => {
@@ -48,6 +50,8 @@ export default function App() {
             isNew={editing.isNew}
             onClose={() => setEditing(null)}
           />
+        ) : sandbox ? (
+          <SqlSandbox key={sandbox} connectionId={sandbox} />
         ) : selectedTable ? (
           <TableView
             key={`${selectedTable.connectionId}/${selectedTable.schema}.${selectedTable.name}#${selectedTable.view?.id ?? ""}`}

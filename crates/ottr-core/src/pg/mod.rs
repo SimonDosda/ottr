@@ -3,6 +3,7 @@ pub mod edit;
 pub mod introspect;
 pub mod layout;
 pub mod query;
+pub mod sandbox;
 pub mod sql;
 
 use std::time::Duration;

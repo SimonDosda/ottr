@@ -26,6 +26,8 @@ export const commands = {
 	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
 	listColumns: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableColumn[]>("list_columns", { connectionId }, options),
 	fetchTablePage: (connectionId: string, request: PageRequest, options?: InvokeOptions) => __TAURI_INVOKE<TablePage_Serialize>("fetch_table_page", { connectionId, request }, options),
+	/**  Runs any SQL, several statements included, and gives back what each one returned. */
+	runSql: (connectionId: string, sql: string, options?: InvokeOptions) => __TAURI_INVOKE<SandboxRun_Serialize>("run_sql", { connectionId, sql }, options),
 	/**  The SQL a view saved with a layout instead of SQL stands for. */
 	savedLayoutSql: (connectionId: string, schema: string, table: string, layout: SavedLayout_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("saved_layout_sql", { connectionId, schema, table, layout }, options),
 	updateCell: (connectionId: string, schema: string, table: string, update: CellUpdate_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("update_cell", { connectionId, schema, table, update }, options),
@@ -217,6 +219,20 @@ export type PageRequest = {
 	limit: number,
 };
 
+export type SandboxRun = SandboxRun_Serialize | SandboxRun_Deserialize;
+
+export type SandboxRun_Deserialize = {
+	/**  One per statement, in the order they ran. */
+	results: StatementResult_Deserialize[],
+	elapsedMs: number,
+};
+
+export type SandboxRun_Serialize = {
+	/**  One per statement, in the order they ran. */
+	results: StatementResult_Serialize[],
+	elapsedMs: number,
+};
+
 /**
  *  How views were saved before they were saved as SQL: filters, sort, expanded foreign keys and
  *  column layout, which are now turned into the SQL they stand for when such a view is opened.
@@ -321,6 +337,41 @@ export type Sort_Serialize = {
 };
 
 export type SslMode = "disable" | "prefer" | "require";
+
+/**  What one statement of a sandbox run gave back. */
+export type StatementResult = StatementResult_Serialize | StatementResult_Deserialize;
+
+/**  What one statement of a sandbox run gave back. */
+export type StatementResult_Deserialize = {
+	/**
+	 *  Names of the result's columns, `None` for a statement that returns no rows, like an
+	 *  UPDATE or a CREATE TABLE.
+	 */
+	columns?: string[] | null,
+	/**  At most `MAX_SANDBOX_ROWS`, in Postgres' text format. */
+	rows: ((string | null)[])[],
+	/**
+	 *  Rows returned, or affected by an INSERT, UPDATE, DELETE, MERGE or COPY. Typed as a `u32` for
+	 *  TypeScript, where a number holds any count a table can reach.
+	 */
+	rowCount: number,
+};
+
+/**  What one statement of a sandbox run gave back. */
+export type StatementResult_Serialize = {
+	/**
+	 *  Names of the result's columns, `None` for a statement that returns no rows, like an
+	 *  UPDATE or a CREATE TABLE.
+	 */
+	columns: string[] | null,
+	/**  At most `MAX_SANDBOX_ROWS`, in Postgres' text format. */
+	rows: ((string | null)[])[],
+	/**
+	 *  Rows returned, or affected by an INSERT, UPDATE, DELETE, MERGE or COPY. Typed as a `u32` for
+	 *  TypeScript, where a number holds any count a table can reach.
+	 */
+	rowCount: number,
+};
 
 export type TableColumn = {
 	schema: string,
