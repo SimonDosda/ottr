@@ -6,12 +6,22 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	listConnections: (options?: InvokeOptions) => __TAURI_INVOKE<ConnectionProfile_Serialize[]>("list_connections", undefined, options),
-	/**  `password: None` keeps the stored password, an empty string removes it. */
+	/**
+	 *  `password: None` keeps the stored password, an empty string removes it. Without
+	 *  `save_password`, the password is only remembered until OTTR quits.
+	 */
 	saveConnection: (profile: ConnectionProfile_Deserialize, password: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_connection", { profile, password }, options),
 	deleteConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_connection", { id }, options),
-	/**  Returns the server version. Falls back to the stored password when `password` is `None`. */
+	/**
+	 *  Returns the server version. Falls back to the remembered, saved or `~/.pgpass` password when
+	 *  `password` is `None`.
+	 */
 	testConnection: (profile: ConnectionProfile_Deserialize, password: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("test_connection", { profile, password }, options),
-	connect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("connect", { id }, options),
+	/**
+	 *  Uses `password` when given, and saves or remembers it once it works. Otherwise uses the
+	 *  remembered, saved or `~/.pgpass` password, and asks for one when Postgres turns it down.
+	 */
+	connect: (id: string, password: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ConnectOutcome>("connect", { id, password }, options),
 	disconnect: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("disconnect", { id }, options),
 	listTables: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableInfo[]>("list_tables", { connectionId }, options),
 	listColumns: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<TableColumn[]>("list_columns", { connectionId }, options),
@@ -126,6 +136,11 @@ export type ColumnWidth_Serialize = {
 	width: number,
 };
 
+/**  How a connection attempt went, when it didn't fail for another reason. */
+export type ConnectOutcome = { status: "connected" } | 
+/**  Postgres needs a password, or turned down the one OTTR had: ask for one. */
+{ status: "passwordNeeded"; message: string };
+
 export type ConnectionColor = "blue" | "teal" | "green" | "yellow" | "orange" | "red" | "pink" | "purple" | "gray";
 
 export type ConnectionProfile = ConnectionProfile_Serialize | ConnectionProfile_Deserialize;
@@ -139,6 +154,11 @@ export type ConnectionProfile_Deserialize = {
 	user: string,
 	sslMode: SslMode,
 	color?: ConnectionColor,
+	/**
+	 *  When false, the password is asked for when connecting and only kept in memory until OTTR
+	 *  quits.
+	 */
+	savePassword?: boolean,
 };
 
 export type ConnectionProfile_Serialize = {
@@ -150,6 +170,11 @@ export type ConnectionProfile_Serialize = {
 	user: string,
 	sslMode: SslMode,
 	color: ConnectionColor,
+	/**
+	 *  When false, the password is asked for when connecting and only kept in memory until OTTR
+	 *  quits.
+	 */
+	savePassword: boolean,
 };
 
 export type Filter = Filter_Serialize | Filter_Deserialize;

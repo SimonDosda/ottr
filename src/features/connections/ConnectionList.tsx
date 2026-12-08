@@ -15,6 +15,7 @@ type Props = {
 
 const statusDot: Record<Tree["status"], string> = {
   connecting: "animate-pulse bg-ink-500",
+  password: "bg-brand-400",
   ready: "bg-success-300",
   error: "bg-danger-400",
 };
@@ -83,6 +84,9 @@ export function ConnectionList({ profiles, editingId, onEdit, onNew, onSelectTab
                   </IconButton>
                 </div>
 
+                {tree?.status === "password" && (
+                  <PasswordPrompt message={tree.message} onSubmit={(password) => open(profile.id, password)} />
+                )}
                 {tree?.status === "error" && (
                   <p className="py-1 pr-2 pl-7 text-xs break-words whitespace-pre-wrap text-danger-400">{tree.error}</p>
                 )}
@@ -109,6 +113,37 @@ export function ConnectionList({ profiles, editingId, onEdit, onNew, onSelectTab
         New connection
       </button>
     </div>
+  );
+}
+
+function PasswordPrompt({ message, onSubmit }: { message: string; onSubmit: (password: string) => void }) {
+  const [password, setPassword] = useState("");
+  return (
+    <form
+      className="flex flex-col gap-1.5 py-1 pr-2 pl-7"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit(password);
+      }}
+    >
+      <p className="text-xs break-words whitespace-pre-wrap text-ink-400">{message}</p>
+      <div className="flex gap-1.5">
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="Password"
+          autoFocus
+          className="h-7 min-w-0 flex-1 rounded-md border border-ink-700 bg-ink-900 px-2 text-xs text-ink-100 outline-none focus:border-brand-500"
+        />
+        <button
+          type="submit"
+          className="h-7 rounded-md bg-brand-600 px-2.5 text-xs font-medium text-white hover:bg-brand-500"
+        >
+          Connect
+        </button>
+      </div>
+    </form>
   );
 }
 

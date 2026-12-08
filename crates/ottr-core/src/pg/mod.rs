@@ -44,3 +44,10 @@ pub async fn connect(profile: &ConnectionProfile, password: Option<&str>) -> App
     tokio::spawn(connection);
     Ok(client)
 }
+
+/// Whether Postgres asked for a password OTTR doesn't have, or turned down the one it sent.
+pub fn needs_password(error: &tokio_postgres::Error) -> bool {
+    use std::error::Error;
+    error.code() == Some(&tokio_postgres::error::SqlState::INVALID_PASSWORD)
+        || error.source().is_some_and(|source| source.to_string() == "password missing")
+}

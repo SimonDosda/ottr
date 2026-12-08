@@ -27,6 +27,7 @@ pub enum Command {
     },
     Connect {
         id: String,
+        password: Option<String>,
     },
     Disconnect {
         id: String,
@@ -101,7 +102,7 @@ impl Command {
             Command::TestConnection { profile, password } => {
                 json(backend.test_connection(profile, password).await?)
             }
-            Command::Connect { id } => json(backend.connect(id).await?),
+            Command::Connect { id, password } => json(backend.connect(id, password).await?),
             Command::Disconnect { id } => json(backend.disconnect(&id)),
             Command::ListTables { connection_id } => {
                 json(backend.list_tables(&connection_id).await?)
@@ -189,7 +190,7 @@ mod tests {
         ));
         assert!(matches!(
             parse(r#"{"cmd": "connect", "args": {"id": "c1"}}"#),
-            Command::Connect { id } if id == "c1"
+            Command::Connect { id, password: None } if id == "c1"
         ));
     }
 }

@@ -17,6 +17,14 @@ pub struct ConnectionProfile {
     pub ssl_mode: SslMode,
     #[serde(default)]
     pub color: ConnectionColor,
+    /// When false, the password is asked for when connecting and only kept in memory until OTTR
+    /// quits.
+    #[serde(default = "saves_password")]
+    pub save_password: bool,
+}
+
+fn saves_password() -> bool {
+    true
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, specta::Type)]
