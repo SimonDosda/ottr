@@ -1,10 +1,7 @@
 import type { StatementResult_Serialize as StatementResult } from "../../bindings";
 
-/** Where a connection's sandbox keeps what was written in it. */
+/** Where a connection's sandbox keeps its scratch text, which isn't a saved query. */
 export const sandboxDraftKey = (connectionId: string) => `sandbox:${connectionId}`;
-
-/** The selected text when there is some, else the whole draft. */
-export const sqlToRun = (draft: string, selected: string) => (selected.trim() === "" ? draft : selected);
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 

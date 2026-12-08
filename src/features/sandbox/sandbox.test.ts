@@ -1,16 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resultLabel, shownFirst, sqlToRun } from "./sandbox";
-
-describe("sqlToRun", () => {
-  it("runs the selection when there is one", () => {
-    expect(sqlToRun("SELECT 1;\nSELECT 2;", "SELECT 2;")).toBe("SELECT 2;");
-  });
-
-  it("runs everything otherwise", () => {
-    expect(sqlToRun("SELECT 1;", "")).toBe("SELECT 1;");
-    expect(sqlToRun("SELECT 1;", "  \n")).toBe("SELECT 1;");
-  });
-});
+import { resultLabel, shownFirst } from "./sandbox";
 
 describe("resultLabel", () => {
   it("counts returned rows", () => {
