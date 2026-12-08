@@ -12,7 +12,7 @@
 use std::env;
 use std::path::PathBuf;
 
-use ottr_core::Backend;
+use ottr_core::{Backend, ConnectOutcome};
 use ottr_core::error::AppError;
 use ottr_core::pg::browse::{PageRequest, TablePage};
 use ottr_core::pg::edit::{CellUpdate, ColumnCells, ColumnValue, KeyValue};
@@ -86,6 +86,7 @@ impl Db {
             user: env::var("PGUSER").unwrap_or_else(|_| "postgres".to_owned()),
             ssl_mode: SslMode::Disable,
             color: ConnectionColor::default(),
+            save_password: true,
         };
         let password = env::var("PGPASSWORD").ok();
 
@@ -103,7 +104,10 @@ impl Db {
         let config_dir = env::temp_dir().join(format!("ottr-test-{}-{name}", std::process::id()));
         let backend = Backend::new(config_dir.clone());
         backend.save_connection(profile, password).unwrap();
-        backend.connect(CONNECTION.to_owned()).await.unwrap();
+        assert_eq!(
+            backend.connect(CONNECTION.to_owned(), None).await.unwrap(),
+            ConnectOutcome::Connected
+        );
         Self {
             backend,
             admin,

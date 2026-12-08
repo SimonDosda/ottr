@@ -3,6 +3,7 @@ import { commands, type SavedView, type TableColumn, type TableInfo } from "../b
 
 export type Tree =
   | { status: "connecting" }
+  | { status: "password"; message: string }
   | { status: "ready"; tables: TableInfo[]; views: SavedView[] }
   | { status: "error"; error: string };
 
@@ -12,7 +13,8 @@ type ExplorerState = {
   trees: Record<string, Tree>;
   columns: Record<string, TableColumn[]>;
   selected: SelectedTable | null;
-  open: (connectionId: string) => Promise<void>;
+  /** Connects with `password` when given, else with the one OTTR knows, or asks for one. */
+  open: (connectionId: string, password?: string) => Promise<void>;
   close: (connectionId: string) => Promise<void>;
   refresh: (connectionId: string) => Promise<void>;
   loadColumns: (connectionId: string) => Promise<void>;
@@ -42,11 +44,17 @@ export const useExplorer = create<ExplorerState>((set, get) => {
     if (tree?.status === "ready") setTree(connectionId, { ...tree, views: change(tree.views) });
   };
 
-  const loadTree = async (connectionId: string, connectFirst: boolean) => {
+  const loadTree = async (connectionId: string, connectFirst: boolean, password?: string) => {
     setTree(connectionId, { status: "connecting" });
     forgetColumns(connectionId);
     try {
-      if (connectFirst) await commands.connect(connectionId);
+      if (connectFirst) {
+        const outcome = await commands.connect(connectionId, password ?? null);
+        if (outcome.status === "passwordNeeded") {
+          setTree(connectionId, { status: "password", message: outcome.message });
+          return;
+        }
+      }
       const [tables, views] = await Promise.all([
         commands.listTables(connectionId),
         commands.listViews(connectionId),
@@ -61,7 +69,7 @@ export const useExplorer = create<ExplorerState>((set, get) => {
     trees: {},
     columns: {},
     selected: null,
-    open: (connectionId) => loadTree(connectionId, true),
+    open: (connectionId, password) => loadTree(connectionId, true, password),
     refresh: (connectionId) => loadTree(connectionId, false),
     loadColumns: (connectionId) => {
       let loading = loadingColumns.get(connectionId);

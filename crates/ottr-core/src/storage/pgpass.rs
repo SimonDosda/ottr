@@ -98,6 +98,7 @@ mod tests {
             user: user.into(),
             ssl_mode: SslMode::Prefer,
             color: ConnectionColor::Blue,
+            save_password: true,
         }
     }
 

@@ -27,6 +27,7 @@ export function newProfile(): ConnectionProfile_Serialize {
     user: "postgres",
     sslMode: "prefer",
     color: "blue",
+    savePassword: true,
   };
 }
 
@@ -161,11 +162,23 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
             className={inputClass}
             type="password"
             value={password ?? ""}
-            placeholder={isNew ? "Or from ~/.pgpass" : "Unchanged"}
+            placeholder={
+              !profile.savePassword ? "Asked when connecting" : isNew ? "Or from ~/.pgpass" : "Unchanged"
+            }
             onChange={(e) => setPassword(e.target.value)}
           />
         </Field>
       </div>
+
+      <label className="-mt-2 flex items-center gap-2 text-xs text-ink-400">
+        <input
+          type="checkbox"
+          checked={profile.savePassword}
+          onChange={(e) => update("savePassword", e.target.checked)}
+          className="accent-brand-500"
+        />
+        Save password on this computer
+      </label>
 
       <Field label="SSL">
         <select
