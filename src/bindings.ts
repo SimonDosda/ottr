@@ -40,6 +40,9 @@ export const commands = {
 	listViews: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedView_Serialize[]>("list_views", { connectionId }, options),
 	saveView: (view: SavedView_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_view", { view }, options),
 	deleteView: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_view", { id }, options),
+	listQueries: (connectionId: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedQuery[]>("list_queries", { connectionId }, options),
+	saveQuery: (query: SavedQuery, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_query", { query }, options),
+	deleteQuery: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_query", { id }, options),
 };
 
 /* Types */
@@ -271,6 +274,14 @@ export type SavedLayout_Serialize = {
 	hidden: ColumnRef_Serialize[],
 	/**  Columns in the order they were arranged. Columns missing from it keep their place. */
 	order: ColumnRef_Serialize[],
+};
+
+/**  SQL written in a connection's sandbox, saved under a name. */
+export type SavedQuery = {
+	id: string,
+	connectionId: string,
+	name: string,
+	sql: string,
 };
 
 /**  A query on a table, with its column widths, saved under a name. */

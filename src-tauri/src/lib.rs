@@ -25,6 +25,9 @@ pub fn run() {
         commands::views::list_views,
         commands::views::save_view,
         commands::views::delete_view,
+        commands::views::list_queries,
+        commands::views::save_query,
+        commands::views::delete_query,
     ]);
 
     #[cfg(debug_assertions)]
