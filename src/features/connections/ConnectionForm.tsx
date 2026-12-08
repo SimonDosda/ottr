@@ -161,7 +161,7 @@ export function ConnectionForm({ initial, isNew, onClose }: Props) {
             className={inputClass}
             type="password"
             value={password ?? ""}
-            placeholder={isNew ? "" : "Unchanged"}
+            placeholder={isNew ? "Or from ~/.pgpass" : "Unchanged"}
             onChange={(e) => setPassword(e.target.value)}
           />
         </Field>

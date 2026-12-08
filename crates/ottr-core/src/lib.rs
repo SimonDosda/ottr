@@ -60,7 +60,8 @@ impl Backend {
         self.profiles.remove(id)
     }
 
-    /// Returns the server version. Falls back to the stored password when `password` is `None`.
+    /// Returns the server version. Falls back to the saved password, then the Postgres password
+    /// file, when `password` is `None`.
     pub async fn test_connection(
         &self,
         profile: ConnectionProfile,
@@ -68,7 +69,7 @@ impl Backend {
     ) -> AppResult<String> {
         let password = match password {
             Some(password) => Some(password),
-            None => self.passwords.get(&profile.id)?,
+            None => self.saved_password(&profile)?,
         };
         let client = pg::connect(&profile, password.as_deref()).await?;
         let row = client.query_one("SELECT version()", &[]).await?;
@@ -77,10 +78,18 @@ impl Backend {
 
     pub async fn connect(&self, id: String) -> AppResult<()> {
         let profile = self.profiles.get(&id)?;
-        let password = self.passwords.get(&id)?;
+        let password = self.saved_password(&profile)?;
         let client = pg::connect(&profile, password.as_deref()).await?;
         self.sessions.insert(id, client);
         Ok(())
+    }
+
+    /// The password saved in OTTR, or else the one in the user's Postgres password file.
+    fn saved_password(&self, profile: &ConnectionProfile) -> AppResult<Option<String>> {
+        Ok(self
+            .passwords
+            .get(&profile.id)?
+            .or_else(|| storage::pgpass::lookup(profile)))
     }
 
     pub fn disconnect(&self, id: &str) {
