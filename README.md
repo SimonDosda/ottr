@@ -161,14 +161,24 @@ Follows the OTTR brand brief: Deep Navy `#1F2D55`, Clear Blue `#4385C5`, Soft Sk
 Run the Rust tests:
 
 ```bash
-cd src-tauri && cargo test
+cargo test --workspace
 ```
 
-Type-check the frontend:
+Run the integration tests, which browse, edit and expand foreign keys against a real Postgres. Each test creates and drops its own `ottr_test_*` schema in the database the `PG*` variables point to:
 
 ```bash
+docker run --rm -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres
+PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres cargo test -p ottr-core --test postgres -- --ignored
+```
+
+Run the frontend tests and type-check the frontend:
+
+```bash
+npm test
 npx tsc --noEmit
 ```
+
+CI runs all of these, the integration tests against the oldest and newest supported Postgres.
 
 ## Support
 
