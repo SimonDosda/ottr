@@ -14,10 +14,12 @@ use pg::browse::{self, PageRequest, TablePage};
 use pg::edit::{self, CellUpdate, ColumnCells, ColumnValue, KeyValue};
 use pg::introspect::{self, TableColumn, TableInfo};
 use pg::layout::{self, SavedLayout};
+use pg::sandbox::{self, SandboxRun};
 use pg::sql::TextRow;
 use state::Sessions;
 use storage::profiles::{ConnectionProfile, ProfileStore};
 use storage::secrets::PasswordStore;
+use storage::queries::{QueryStore, SavedQuery};
 use storage::views::{SavedView, ViewStore};
 
 const MAX_PAGE_SIZE: u32 = 1000;
@@ -37,6 +39,7 @@ pub struct Backend {
     profiles: ProfileStore,
     passwords: PasswordStore,
     views: ViewStore,
+    queries: QueryStore,
     sessions: Sessions,
     /// Passwords of connections that don't save theirs, until OTTR quits.
     remembered: Mutex<HashMap<String, String>>,
@@ -47,7 +50,8 @@ impl Backend {
         Self {
             profiles: ProfileStore::new(config_dir.clone()),
             passwords: PasswordStore::new(config_dir.clone()),
-            views: ViewStore::new(config_dir),
+            views: ViewStore::new(config_dir.clone()),
+            queries: QueryStore::new(config_dir),
             sessions: Sessions::default(),
             remembered: Mutex::default(),
         }
@@ -83,6 +87,7 @@ impl Backend {
         self.sessions.remove(id);
         self.forget(id);
         self.views.remove_connection(id)?;
+        self.queries.remove_connection(id)?;
         self.passwords.delete(id)?;
         self.profiles.remove(id)
     }
@@ -184,6 +189,12 @@ impl Backend {
         browse::fetch_page(&client, &request).await
     }
 
+    /// Runs any SQL, several statements included, and gives back what each one returned.
+    pub async fn run_sql(&self, connection_id: &str, sql: &str) -> AppResult<SandboxRun> {
+        let client = self.sessions.client(connection_id)?;
+        sandbox::run(&client, sql).await
+    }
+
     /// The SQL a view saved with a layout instead of SQL stands for.
     pub async fn saved_layout_sql(
         &self,
@@ -249,6 +260,18 @@ impl Backend {
 
     pub fn delete_view(&self, id: &str) -> AppResult<()> {
         self.views.remove(id)
+    }
+
+    pub fn list_queries(&self, connection_id: &str) -> AppResult<Vec<SavedQuery>> {
+        self.queries.list(connection_id)
+    }
+
+    pub fn save_query(&self, query: SavedQuery) -> AppResult<()> {
+        self.queries.upsert(query)
+    }
+
+    pub fn delete_query(&self, id: &str) -> AppResult<()> {
+        self.queries.remove(id)
     }
 }
 

@@ -3,6 +3,7 @@ import { keymap } from "@codemirror/view";
 import CodeMirror from "@uiw/react-codemirror";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useExplorer, type SelectedTable } from "../../stores/explorer";
+import { editorSize, useResizableHeight } from "../layout/useResizableHeight";
 import { sqlFromAnswer, sqlPrompt, type AskModel } from "./sqlAssistant";
 import { formatSql, sqlEditorTheme, sqlLanguage } from "./sqlEditor";
 
@@ -24,6 +25,7 @@ export function SqlPanel({ table, sql, onRun, onReset, ask }: Props) {
   const [askError, setAskError] = useState<string | null>(null);
   const columns = useExplorer((s) => s.columns[connectionId]);
   const loadColumns = useExplorer((s) => s.loadColumns);
+  const editorHeight = useResizableHeight("sqlPanelHeight", 48);
 
   useEffect(() => setDraft(sql), [sql]);
   useEffect(() => {
@@ -128,15 +130,17 @@ export function SqlPanel({ table, sql, onRun, onReset, ask }: Props) {
         </form>
       )}
       {askError && <span className="text-xs text-danger-300">{askError}</span>}
-      <CodeMirror
-        value={draft}
-        onChange={edit}
-        extensions={extensions}
-        theme={sqlEditorTheme}
-        basicSetup={{ lineNumbers: false, foldGutter: false, highlightActiveLine: false }}
-        minHeight="4.5rem"
-        maxHeight="18rem"
-      />
+      <div ref={editorHeight.ref}>
+        <CodeMirror
+          value={draft}
+          onChange={edit}
+          extensions={extensions}
+          theme={sqlEditorTheme}
+          basicSetup={{ lineNumbers: false, foldGutter: false, highlightActiveLine: false }}
+          {...editorSize(editorHeight.height, "4.5rem", "18rem")}
+        />
+      </div>
+      {editorHeight.handle}
       <div className="flex items-center gap-2 text-xs">
         <span className={`flex-1 ${formatError ? "text-danger-300" : "text-ink-500"}`}>
           {formatError

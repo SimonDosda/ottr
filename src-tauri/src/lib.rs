@@ -16,6 +16,7 @@ pub fn run() {
         commands::explorer::list_tables,
         commands::explorer::list_columns,
         commands::explorer::fetch_table_page,
+        commands::explorer::run_sql,
         commands::explorer::saved_layout_sql,
         commands::explorer::update_cell,
         commands::explorer::update_cells,
@@ -24,6 +25,9 @@ pub fn run() {
         commands::views::list_views,
         commands::views::save_view,
         commands::views::delete_view,
+        commands::views::list_queries,
+        commands::views::save_query,
+        commands::views::delete_query,
     ]);
 
     #[cfg(debug_assertions)]

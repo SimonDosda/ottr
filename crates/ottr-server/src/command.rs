@@ -4,6 +4,7 @@ use ottr_core::pg::browse::PageRequest;
 use ottr_core::pg::edit::{CellUpdate, ColumnCells, ColumnValue, KeyValue};
 use ottr_core::pg::layout::SavedLayout;
 use ottr_core::storage::profiles::ConnectionProfile;
+use ottr_core::storage::queries::SavedQuery;
 use ottr_core::storage::views::SavedView;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -44,6 +45,11 @@ pub enum Command {
     FetchTablePage {
         connection_id: String,
         request: PageRequest,
+    },
+    #[serde(rename_all = "camelCase")]
+    RunSql {
+        connection_id: String,
+        sql: String,
     },
     #[serde(rename_all = "camelCase")]
     SavedLayoutSql {
@@ -89,6 +95,16 @@ pub enum Command {
     DeleteView {
         id: String,
     },
+    #[serde(rename_all = "camelCase")]
+    ListQueries {
+        connection_id: String,
+    },
+    SaveQuery {
+        query: SavedQuery,
+    },
+    DeleteQuery {
+        id: String,
+    },
 }
 
 impl Command {
@@ -114,6 +130,9 @@ impl Command {
                 connection_id,
                 request,
             } => json(backend.fetch_table_page(&connection_id, request).await?),
+            Command::RunSql { connection_id, sql } => {
+                json(backend.run_sql(&connection_id, &sql).await?)
+            }
             Command::SavedLayoutSql {
                 connection_id,
                 schema,
@@ -162,6 +181,11 @@ impl Command {
             Command::ListViews { connection_id } => json(backend.list_views(&connection_id)?),
             Command::SaveView { view } => json(backend.save_view(view)?),
             Command::DeleteView { id } => json(backend.delete_view(&id)?),
+            Command::ListQueries { connection_id } => {
+                json(backend.list_queries(&connection_id)?)
+            }
+            Command::SaveQuery { query } => json(backend.save_query(query)?),
+            Command::DeleteQuery { id } => json(backend.delete_query(&id)?),
         }
     }
 }
