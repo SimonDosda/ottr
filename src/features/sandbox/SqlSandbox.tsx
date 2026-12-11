@@ -6,6 +6,7 @@ import { commands, type SandboxRun_Serialize as SandboxRun, type SavedQuery } fr
 import { useConnections } from "../../stores/connections";
 import { useExplorer } from "../../stores/explorer";
 import { OtterLoader } from "../layout/OtterLoader";
+import { editorSize, useResizableHeight } from "../layout/useResizableHeight";
 import { rangeBounds, ResultGrid, type CellRange, type GridColumn } from "../results/ResultGrid";
 import { formatSql, sqlEditorTheme, sqlLanguage } from "../table/sqlEditor";
 import { currentStatement } from "./currentStatement";
@@ -35,6 +36,7 @@ export function SqlSandbox({ connectionId }: { connectionId: string }) {
   const [run, setRun] = useState<Run>({ status: "idle" });
   const [selection, setSelection] = useState<CellRange | null>(null);
   const view = useRef<EditorView | null>(null);
+  const editorHeight = useResizableHeight("sandboxEditorHeight", 64);
 
   useEffect(() => {
     if (!columns) void loadColumns(connectionId);
@@ -278,19 +280,21 @@ export function SqlSandbox({ connectionId }: { connectionId: string }) {
         {saveError && <p className="mx-5 mb-2 text-xs text-danger-300">{saveError}</p>}
 
         <div className="flex flex-col gap-1.5 border-b border-ink-800 px-5 pb-2">
-          <CodeMirror
-            key={openId ?? ""}
-            value={draft}
-            onChange={edit}
-            onCreateEditor={(editor) => (view.current = editor)}
-            extensions={extensions}
-            theme={sqlEditorTheme}
-            placeholder="Write any SQL. ⌘↵ runs the statement under the cursor, ⇧⌘↵ runs everything."
-            basicSetup={{ lineNumbers: true, foldGutter: false, highlightActiveLine: false }}
-            minHeight="7rem"
-            maxHeight="40vh"
-            autoFocus
-          />
+          <div ref={editorHeight.ref}>
+            <CodeMirror
+              key={openId ?? ""}
+              value={draft}
+              onChange={edit}
+              onCreateEditor={(editor) => (view.current = editor)}
+              extensions={extensions}
+              theme={sqlEditorTheme}
+              placeholder="Write any SQL. ⌘↵ runs the statement under the cursor, ⇧⌘↵ runs everything."
+              basicSetup={{ lineNumbers: true, foldGutter: false, highlightActiveLine: false }}
+              {...editorSize(editorHeight.height, "7rem", "40vh")}
+              autoFocus
+            />
+          </div>
+          {editorHeight.handle}
           <div className="flex items-center gap-2 text-xs">
             <span className={`flex-1 ${formatError ? "text-danger-300" : "text-ink-500"}`}>
               {formatError
