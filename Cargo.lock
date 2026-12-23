@@ -2661,7 +2661,7 @@ dependencies = [
 
 [[package]]
 name = "ottr"
-version = "0.9.4"
+version = "0.10.0"
 dependencies = [
  "ottr-core",
  "serde",
@@ -2678,7 +2678,7 @@ dependencies = [
 
 [[package]]
 name = "ottr-core"
-version = "0.9.4"
+version = "0.10.0"
 dependencies = [
  "futures-util",
  "native-tls",
@@ -2693,7 +2693,7 @@ dependencies = [
 
 [[package]]
 name = "ottr-server"
-version = "0.9.4"
+version = "0.10.0"
 dependencies = [
  "dirs",
  "ottr-core",
